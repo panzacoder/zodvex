@@ -485,6 +485,42 @@ zodvex uses an internal base-type codec registry to keep validator mapping and r
 
 ### Error Surface
 
+When validation fails, wrappers throw a ConvexError with compact Zod issue details:
+
+```json
+{
+  "error": "ZodValidationError",
+  "context": "args" | "returns",
+  "issues": [{ "path": "field.nested", "code": "too_small", "message": "..." }],
+  "flatten": { }
+}
+```
+
+### Diagnostics (Optional)
+
+Use `diagnoseSchema(schema)` to detect unsupported/lossy Zod constructs before mapping:
+
+```ts
+import { z } from 'zod'
+import { diagnoseSchema } from 'zodvex'
+
+const schema = z.object({
+  // Prefer unions/objects over tuples/intersections for precise mapping
+  t: (z as any).tuple ? (z as any).tuple([z.string(), z.number()]) : z.array(z.union([z.string(), z.number()])),
+  u: z.union([z.string(), z.number()]),
+})
+
+const issues = diagnoseSchema(schema)
+if (issues.length) console.warn('zodvex diagnostics:', issues)
+
+// Or fail CI
+// diagnoseSchema(schema, { throwOnUnsupported: true })
+```
+
+Kinds may include: `effects`, `transform`, `refine`, `pipeline`, `tuple`, `intersection`, `lazy`, `function`, `promise`, `set`, `map`, `symbol`, `unsupported`.
+
+### Error Surface
+
 - When input or returns validation fails, wrappers throw a `ConvexError` with compact Zod issue details:
 
 ```json

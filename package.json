@@ -35,6 +35,7 @@
     "dev": "bun run tsup --watch",
     "type-check": "bun run tsc --noEmit",
     "test": "bun test",
+    "test:types": "tsd",
     "test:vitest": "bun run vitest",
     "test:coverage": "bun run vitest run --coverage",
     "lint": "bun x biome check src __tests__",
@@ -54,7 +55,8 @@
     "@vitest/coverage-v8": "^1.0.0",
     "tsup": "^8.0.0",
     "typescript": "^5.0.0",
-    "vitest": "^1.0.0"
+    "vitest": "^1.0.0",
+    "tsd": "^0.31.0"
   },
   "engines": {
     "node": ">=20",
