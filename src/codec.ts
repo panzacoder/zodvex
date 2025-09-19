@@ -2,11 +2,11 @@ import { z } from 'zod'
 import { getObjectShape, zodToConvex, zodToConvexFields } from './mapping'
 import { findBaseCodec } from './registry'
 
-export type ConvexCodec<T = any> = {
-  schema: z.ZodTypeAny
+export type ConvexCodec<TSchema extends z.ZodTypeAny = any> = {
+  schema: TSchema
   toConvexSchema: () => any
-  encode: (data: T) => any
-  decode: (data: any) => T
+  encode: (data: z.input<TSchema>) => any
+  decode: (data: any) => z.input<TSchema>
   pick: (keys: Record<string, true>) => ConvexCodec<any>
 }
 
@@ -120,7 +120,7 @@ export function fromConvexJS(value: any, schema: z.ZodTypeAny): any {
   return value
 }
 
-export function convexCodec<T = any>(schema: z.ZodTypeAny): ConvexCodec<T> {
+export function convexCodec<TSchema extends z.ZodTypeAny>(schema: TSchema): ConvexCodec<TSchema> {
   const toConvexSchema = () => {
     if (schema instanceof z.ZodObject) {
       const shape = getObjectShape(schema)
@@ -129,11 +129,11 @@ export function convexCodec<T = any>(schema: z.ZodTypeAny): ConvexCodec<T> {
     return zodToConvex(schema)
   }
 
-  const encode = (data: any) => {
-    const parsed = schema.parse(data)
+  const encode = (data: z.input<TSchema>) => {
+    const parsed = schema.parse(data) as any
     return toConvexJS(schema, parsed)
   }
-  const decode = (data: any) => fromConvexJS(data, schema)
+  const decode = (data: any) => fromConvexJS(data, schema) as z.input<TSchema>
 
   const pick = (keys: Record<string, true>): ConvexCodec<any> => {
     if (!(schema instanceof z.ZodObject))

@@ -2,6 +2,7 @@ import { paginationOptsValidator } from "convex/server";
 import { Table } from "convex-helpers/server";
 import { z } from "zod";
 import { convexCodec } from "./codec";
+import { getObjectShape, zodToConvexFields } from "./mapping";
 import { zMutation, zQuery } from "./wrappers";
 import { zid } from "./ids";
 
@@ -10,7 +11,9 @@ export function zodTable<T extends z.ZodObject<any>, TableName extends string>(
   schema: T,
 ) {
   const codec = convexCodec(schema);
-  const tableDefinition = Table(name, codec.toConvexSchema());
+  // Use typed fields directly to preserve DataModel precision.
+  const fields = zodToConvexFields(getObjectShape(schema));
+  const tableDefinition = Table(name, fields);
   const docSchema = schema.extend({ _id: zid(name), _creationTime: z.number() })
   const docArray = z.array(docSchema)
   // Ensure the returned shape carries the literal table name type parameter

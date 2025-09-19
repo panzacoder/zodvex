@@ -73,3 +73,51 @@ export type ZodToConvexArgs<A> = Simplify<
         ? { value: z.infer<A> }
         : Record<string, never>
 >
+
+// ---------- Type-level Zod -> Convex mappings (for precise DataModel typing) ----------
+
+// Optionality for object fields (Convex validator optional flag)
+export type ZodOptionality<T extends z.ZodTypeAny> = T extends z.ZodDefault<any>
+  ? 'optional'
+  : T extends z.ZodOptional<any>
+    ? 'optional'
+    : 'required'
+
+// Value type Convex validators should represent for a given Zod type
+export type ZodToConvexTs<T extends z.ZodTypeAny> =
+  // Strip wrappers first
+  T extends z.ZodDefault<infer U extends z.ZodTypeAny> ? ZodToConvexTs<U>
+  : T extends z.ZodOptional<infer U extends z.ZodTypeAny> ? ZodToConvexTs<U>
+  : T extends z.ZodNullable<infer U extends z.ZodTypeAny> ? ZodToConvexTs<U> | null
+  // Base shapes
+  : T extends z.ZodString ? string
+  : T extends z.ZodNumber ? number
+  : T extends z.ZodBigInt ? bigint
+  : T extends z.ZodBoolean ? boolean
+  : T extends z.ZodDate ? number
+  : T extends z.ZodNull ? null
+  : T extends z.ZodLiteral<infer L> ? L
+  : T extends z.ZodEnum<any> ? z.infer<T>
+  : T extends z.ZodArray<infer El extends z.ZodTypeAny> ? ZodToConvexTs<El>[]
+  : T extends z.ZodRecord<any, infer V extends z.ZodTypeAny> ? Record<string, ZodToConvexTs<V>>
+  : T extends z.ZodObject<infer S extends Record<string, z.ZodTypeAny>> ? { [K in keyof S]: ZodToConvexTs<S[K]> }
+  : T extends z.ZodUnion<infer Members> ? (Members extends readonly z.ZodTypeAny[] ? ZodToConvexTs<Members[number]> : any)
+  // Fallback to Zod's inferred type when specific cases above don't match
+  : z.infer<T>
+
+// Resolve a ZodObject raw shape from various accepted inputs
+export type InferZodRawShape<ShapeOrObject> = ShapeOrObject extends z.ZodObject<infer S>
+  ? S
+  : ShapeOrObject extends z.ZodRawShape
+    ? ShapeOrObject
+    : ShapeOrObject extends Record<string, z.ZodTypeAny>
+      ? ShapeOrObject
+      : never
+
+// Build a Convex PropertyValidators map from a Zod shape
+import type { Validator } from 'convex/values'
+export type ZodShapeToPropertyValidators<Shape extends Record<string, any>> = {
+  [K in keyof Shape]: Shape[K] extends z.ZodTypeAny
+    ? Validator<ZodToConvexTs<Shape[K]>, ZodOptionality<Shape[K]>, any>
+    : Validator<any, any, any>
+}

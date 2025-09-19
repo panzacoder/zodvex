@@ -2,6 +2,7 @@ import { type Validator, v } from 'convex/values'
 import { z } from 'zod'
 import { registryHelpers } from './ids'
 import { findBaseCodec } from './registry'
+import type { InferZodRawShape, ZodOptionality, ZodShapeToPropertyValidators, ZodToConvexTs } from './types'
 
 // union helpers
 export function makeUnion(members: any[]): any {
@@ -174,13 +175,16 @@ export function convertWithMeta(zodField: z.ZodTypeAny, baseValidator: any): any
   return core
 }
 
-export function zodToConvex(schema: z.ZodTypeAny): Validator<any, any, any> {
-  return convertWithMeta(schema, simpleToConvex(schema))
+export function zodToConvex<T extends z.ZodTypeAny>(schema: T): Validator<ZodToConvexTs<T>, ZodOptionality<T>, any> {
+  // Runtime conversion unchanged; cast type to the improved generic
+  return convertWithMeta(schema, simpleToConvex(schema)) as unknown as Validator<ZodToConvexTs<T>, ZodOptionality<T>, any>
 }
 
-export function zodToConvexFields(
-  shapeOrObject: z.ZodRawShape | Record<string, z.ZodTypeAny> | z.ZodObject<any>
-): Record<string, Validator<any, any, any>> {
+export function zodToConvexFields<
+  ShapeOrObject extends z.ZodRawShape | Record<string, z.ZodTypeAny> | z.ZodObject<any>
+>(
+  shapeOrObject: ShapeOrObject
+): ZodShapeToPropertyValidators<InferZodRawShape<ShapeOrObject>> {
   let shape: Record<string, z.ZodTypeAny>
   if (shapeOrObject instanceof z.ZodObject) {
     shape = getObjectShape(shapeOrObject as z.ZodObject<any>)
@@ -191,5 +195,5 @@ export function zodToConvexFields(
   for (const [key, zodField] of Object.entries(shape)) {
     out[key] = convertWithMeta(zodField, simpleToConvex(zodField))
   }
-  return out
+  return out as unknown as ZodShapeToPropertyValidators<InferZodRawShape<ShapeOrObject>>
 }
