@@ -145,6 +145,10 @@ const fields = zodToConvexFields({
   age: z.number().nullable(),
 });
 // → { name: v.string(), age: v.union(v.float64(), v.null()) }
+
+// Typing: zodToConvexFields now preserves keys and value types at the type level
+// so Convex's DataModel can infer precise document shapes from your tables.
+// This removes the need for casts in most handlers.
 ```
 
 ### Function Wrappers
@@ -312,6 +316,11 @@ export default defineSchema({
     .index("by_author", ["authorId"])
     .index("by_published", ["published"]),
 });
+
+// Typing notes
+// - zodTable now feeds a strongly typed validators map into Convex, so codegen
+//   infers precise document shapes for ctx.db. This means your handlers can
+//   return values that match your `returns` schema without casts.
 ```
 
 ### CRUD Operations
@@ -420,6 +429,49 @@ const CommentSchema = z.object({
 | `z.optional(T)`   | `v.optional(T)`           |
 | `z.nullable(T)`   | `v.union(T, v.null())`    |
 
+### Precise DataModel Typing
+
+- `zodToConvexFields` now preserves field names and value types at the type level, so `zodTable` can pass a typed validators map to Convex. This allows Convex codegen to infer precise document shapes for `ctx.db` without casts.
+- Handler returns remain “domain-first” (use `z.input<typeof returns>` in your handler; zodvex validates+encodes to Convex Values).
+- If a schema is very large and you hit deep type instantiation or sluggish IntelliSense, wrap it at the call site with `zLoose(schema)` to lighten compile-time types without changing runtime validation.
+
+Example (no-cast handler):
+
+```ts
+// convex/users/projects.ts
+import { z } from 'zod'
+import { zQuery } from 'zodvex'
+import { authQuery } from './util'
+import { Projects, zProjectsDoc } from './schemas/projects'
+
+export const getMyProjects = zQuery(
+  authQuery,
+  {},
+  async (ctx) => {
+    if (!ctx.user) return []
+    const projs = await ctx.db
+      .query('projects')
+      .withIndex('userId', (q) => q.eq('userId', ctx.user._id))
+      .collect()
+    const sorted = projs
+      .filter(Boolean)
+      .sort((a, b) => (a.startDate && b.startDate)
+        ? new Date(b.startDate).getTime() - new Date(a.startDate).getTime()
+        : 0)
+    // No cast needed; types align with returns
+    return sorted
+  },
+  { returns: z.array(zProjectsDoc) }
+)
+```
+
+If inference is tricky in a particular spot, you can use the provided identity helper instead of a cast:
+
+```ts
+import { returnsAs } from 'zodvex'
+return returnsAs<typeof Projects.docArray>()(sorted)
+```
+
 ### Important Notes
 
 - **Defaults**: Zod defaults imply optional at the Convex schema level. Apply defaults in your application code.
@@ -430,6 +482,19 @@ const CommentSchema = z.object({
 ### Runtime Conversion Consistency
 
 zodvex uses an internal base-type codec registry to keep validator mapping and runtime value conversion aligned (e.g., `Date` ↔ timestamp). Composite types (arrays, objects, records, unions, optional/nullable) are composed from these base entries.
+
+### Error Surface
+
+- When input or returns validation fails, wrappers throw a `ConvexError` with compact Zod issue details:
+
+```json
+{
+  "error": "ZodValidationError",
+  "context": "args" | "returns",
+  "issues": [{ "path": "field.nested", "code": "too_small", "message": "..." }],
+  "flatten": { ... }
+}
+```
 
 ## 📝 Compatibility
 
