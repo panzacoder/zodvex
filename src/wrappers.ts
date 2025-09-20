@@ -1,8 +1,8 @@
 import { z } from 'zod'
 import { ConvexError } from 'convex/values'
 import { toConvexJS, fromConvexJS } from './codec'
-import { getObjectShape, zodToConvex, zodToConvexFields } from './mapping'
-import { type InferReturns, type InferHandlerReturns, type ZodToConvexArgs, type ExtractCtx, type PreserveReturnType } from './types'
+import { zodToConvex, zodToConvexFields } from './mapping'
+// Removed unused types from import
 import { formatZodIssues } from './utils'
 import type { RegisteredQuery, RegisteredMutation, RegisteredAction } from 'convex/server'
 
@@ -14,16 +14,16 @@ export function zQuery<
   query: Builder,
   input: A,
   handler: (
-    ctx: ExtractCtx<Builder>,
-    args: ZodToConvexArgs<A>
-  ) => Promise<InferHandlerReturns<R>> | InferHandlerReturns<R>,
+    ctx: any,
+    args: any
+  ) => any,
   options?: { returns?: R }
-): PreserveReturnType<Builder, ZodToConvexArgs<A>, InferReturns<R>> {
+): any {
   let zodSchema: z.ZodTypeAny
   let args: Record<string, any>
   if (input instanceof z.ZodObject) {
     zodSchema = input
-    args = zodToConvexFields(getObjectShape(input))
+    args = zodToConvexFields(input)
   } else if (input instanceof z.ZodType) {
     zodSchema = z.object({ value: input as z.ZodTypeAny })
     args = { value: zodToConvex(input as z.ZodTypeAny) }
@@ -36,11 +36,11 @@ export function zQuery<
   return query({
     args,
     returns,
-    handler: async (ctx: ExtractCtx<Builder>, argsObject: unknown) => {
+    handler: async (ctx: any, argsObject: unknown) => {
       const decoded = fromConvexJS(argsObject, zodSchema)
-      let parsed: ZodToConvexArgs<A>
+      let parsed: any
       try {
-        parsed = zodSchema.parse(decoded) as ZodToConvexArgs<A>
+        parsed = zodSchema.parse(decoded) as any
       } catch (e) {
         if (e instanceof z.ZodError) {
           throw new ConvexError(formatZodIssues(e, 'args'))
@@ -62,7 +62,7 @@ export function zQuery<
       // Fallback: ensure Convex-safe return values (e.g., Date → timestamp)
       return toConvexJS(raw) as any
     }
-  }) as unknown as PreserveReturnType<Builder, ZodToConvexArgs<A>, InferReturns<R>>
+  }) as any
 }
 
 export function zInternalQuery<
@@ -73,11 +73,11 @@ export function zInternalQuery<
   internalQuery: Builder,
   input: A,
   handler: (
-    ctx: ExtractCtx<Builder>,
-    args: ZodToConvexArgs<A>
-  ) => Promise<InferHandlerReturns<R>> | InferHandlerReturns<R>,
+    ctx: any,
+    args: any
+  ) => any,
   options?: { returns?: R }
-): PreserveReturnType<Builder, ZodToConvexArgs<A>, InferReturns<R>> {
+): any {
   return zQuery(internalQuery, input, handler, options)
 }
 
@@ -89,16 +89,16 @@ export function zMutation<
   mutation: Builder,
   input: A,
   handler: (
-    ctx: ExtractCtx<Builder>,
-    args: ZodToConvexArgs<A>
-  ) => Promise<InferHandlerReturns<R>> | InferHandlerReturns<R>,
+    ctx: any,
+    args: any
+  ) => any,
   options?: { returns?: R }
-): PreserveReturnType<Builder, ZodToConvexArgs<A>, InferReturns<R>> {
+): any {
   let zodSchema: z.ZodTypeAny
   let args: Record<string, any>
   if (input instanceof z.ZodObject) {
     zodSchema = input
-    args = zodToConvexFields(getObjectShape(input))
+    args = zodToConvexFields(input)
   } else if (input instanceof z.ZodType) {
     zodSchema = z.object({ value: input as z.ZodTypeAny })
     args = { value: zodToConvex(input as z.ZodTypeAny) }
@@ -111,11 +111,11 @@ export function zMutation<
   return mutation({
     args,
     returns,
-    handler: async (ctx: ExtractCtx<Builder>, argsObject: unknown) => {
+    handler: async (ctx: any, argsObject: unknown) => {
       const decoded = fromConvexJS(argsObject, zodSchema)
-      let parsed: ZodToConvexArgs<A>
+      let parsed: any
       try {
-        parsed = zodSchema.parse(decoded) as ZodToConvexArgs<A>
+        parsed = zodSchema.parse(decoded) as any
       } catch (e) {
         if (e instanceof z.ZodError) {
           throw new ConvexError(formatZodIssues(e, 'args'))
@@ -137,7 +137,7 @@ export function zMutation<
       // Fallback: ensure Convex-safe return values (e.g., Date → timestamp)
       return toConvexJS(raw) as any
     }
-  }) as unknown as PreserveReturnType<Builder, ZodToConvexArgs<A>, InferReturns<R>>
+  }) as any
 }
 
 export function zInternalMutation<
@@ -148,11 +148,11 @@ export function zInternalMutation<
   internalMutation: Builder,
   input: A,
   handler: (
-    ctx: ExtractCtx<Builder>,
-    args: ZodToConvexArgs<A>
-  ) => Promise<InferHandlerReturns<R>> | InferHandlerReturns<R>,
+    ctx: any,
+    args: any
+  ) => any,
   options?: { returns?: R }
-): PreserveReturnType<Builder, ZodToConvexArgs<A>, InferReturns<R>> {
+): any {
   return zMutation(internalMutation, input, handler, options)
 }
 
@@ -164,16 +164,16 @@ export function zAction<
   action: Builder,
   input: A,
   handler: (
-    ctx: ExtractCtx<Builder>,
-    args: ZodToConvexArgs<A>
-  ) => Promise<InferHandlerReturns<R>> | InferHandlerReturns<R>,
+    ctx: any,
+    args: any
+  ) => any,
   options?: { returns?: R }
-): PreserveReturnType<Builder, ZodToConvexArgs<A>, InferReturns<R>> {
+): any {
   let zodSchema: z.ZodTypeAny
   let args: Record<string, any>
   if (input instanceof z.ZodObject) {
     zodSchema = input
-    args = zodToConvexFields(getObjectShape(input))
+    args = zodToConvexFields(input)
   } else if (input instanceof z.ZodType) {
     zodSchema = z.object({ value: input as z.ZodTypeAny })
     args = { value: zodToConvex(input as z.ZodTypeAny) }
@@ -186,11 +186,11 @@ export function zAction<
   return action({
     args,
     returns,
-    handler: async (ctx: ExtractCtx<Builder>, argsObject: unknown) => {
+    handler: async (ctx: any, argsObject: unknown) => {
       const decoded = fromConvexJS(argsObject, zodSchema)
-      let parsed: ZodToConvexArgs<A>
+      let parsed: any
       try {
-        parsed = zodSchema.parse(decoded) as ZodToConvexArgs<A>
+        parsed = zodSchema.parse(decoded) as any
       } catch (e) {
         if (e instanceof z.ZodError) {
           throw new ConvexError(formatZodIssues(e, 'args'))
@@ -212,7 +212,7 @@ export function zAction<
       // Fallback: ensure Convex-safe return values (e.g., Date → timestamp)
       return toConvexJS(raw) as any
     }
-  }) as unknown as PreserveReturnType<Builder, ZodToConvexArgs<A>, InferReturns<R>>
+  }) as any
 }
 
 export function zInternalAction<
@@ -223,10 +223,10 @@ export function zInternalAction<
   internalAction: Builder,
   input: A,
   handler: (
-    ctx: ExtractCtx<Builder>,
-    args: ZodToConvexArgs<A>
-  ) => Promise<InferHandlerReturns<R>> | InferHandlerReturns<R>,
+    ctx: any,
+    args: any
+  ) => any,
   options?: { returns?: R }
-): PreserveReturnType<Builder, ZodToConvexArgs<A>, InferReturns<R>> {
+): any {
   return zAction(internalAction, input, handler, options)
 }

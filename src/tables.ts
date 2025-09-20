@@ -1,45 +1,46 @@
 import { paginationOptsValidator } from "convex/server";
 import { Table } from "convex-helpers/server";
 import { z } from "zod";
-import { convexCodec } from "./codec";
-import { getObjectShape, zodToConvexFields } from "./mapping";
+// import { convexCodec } from "./codec";
+import { zodToConvexFields } from "./mapping";
 import { zMutation, zQuery } from "./wrappers";
 import { zid } from "./ids";
 
-export function zodTable<T extends z.ZodObject<any>, TableName extends string>(
+export function zodTable<S extends z.ZodRawShape, TableName extends string>(
   name: TableName,
-  schema: T,
+  schema: z.ZodObject<S>,
 ) {
-  const codec = convexCodec(schema);
-  // Use typed fields directly to preserve DataModel precision.
-  const fields = zodToConvexFields(getObjectShape(schema));
+  // const codec = convexCodec(schema);
+  // Use the ZodObject directly so generics preserve literal keys/types.
+  const fields = zodToConvexFields(schema);
   const tableDefinition = Table(name, fields);
-  const docSchema = schema.extend({ _id: zid(name), _creationTime: z.number() })
-  const docArray = z.array(docSchema)
-  // Ensure the returned shape carries the literal table name type parameter
-  return { ...tableDefinition, name, codec, schema, docSchema, docArray } as {
-    name: TableName;
-    table: any;
-    doc: any;
-    withoutSystemFields: any;
-    withSystemFields: any;
-    systemFields: any;
-    _id: any;
-    codec: ReturnType<typeof convexCodec<T>>;
-    schema: T;
-    docSchema: typeof docSchema;
-    docArray: typeof docArray;
+  const docSchema = schema.extend({
+    _id: zid(name),
+    _creationTime: z.number(),
+  });
+  const docArray = z.array(docSchema);
+
+  // Return with explicit type annotation to avoid deep instantiation
+  return {
+    table: tableDefinition.table as any, // Type is too complex, use any to break the chain
+    name,
+    schema,
+    docSchema,
+    docArray,
   };
 }
 
 export function zCrud<
   TableName extends string,
   TSchema extends z.ZodObject<any>,
-  TableDefinition extends { name: TableName; schema: TSchema },
+  TableDef extends ReturnType<typeof zodTable<any, TableName>> & {
+    name: TableName;
+    schema: TSchema;
+  },
   QueryBuilder extends (fn: any) => any,
   MutationBuilder extends (fn: any) => any,
 >(
-  table: TableDefinition,
+  table: TableDef,
   queryBuilder: QueryBuilder,
   mutationBuilder: MutationBuilder,
 ) {

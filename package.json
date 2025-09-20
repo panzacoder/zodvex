@@ -44,8 +44,8 @@
     "prepublishOnly": "bun run build && bun test && bun run type-check"
   },
   "peerDependencies": {
-    "convex": "^1.27.0",
-    "convex-helpers": ">=0.1.101-alpha.1",
+    "convex": "^1.27.1",
+    "convex-helpers": "^0.1.104",
     "zod": "^4.0.0"
   },
   "devDependencies": {
