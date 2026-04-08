@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { zid } from '../src'
-import { zodTable } from '../src/server'
+import { zodTable } from '../src/legacy'
 
 describe('zodTable with z.object()', () => {
   it('should preserve field types when using z.object() wrapper', () => {

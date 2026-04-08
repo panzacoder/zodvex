@@ -87,22 +87,23 @@ export const getMyProfile = authQuery({
 
 ## Legacy: Individual Builders
 
-The individual builder functions (`zQueryBuilder`, `zMutationBuilder`, `zActionBuilder`) still work but are considered legacy. Use `initZodvex` for new projects.
+The individual builder functions (`zQueryBuilder`, `zMutationBuilder`, `zActionBuilder`) still work but are considered legacy. Import them from `zodvex/legacy`, not `zodvex/server`. Use `initZodvex` for new projects.
 
 ```typescript
 // Legacy (still works)
-import { zQueryBuilder, zMutationBuilder, zActionBuilder } from 'zodvex/server'
+import { zQueryBuilder, zMutationBuilder, zActionBuilder } from 'zodvex/legacy'
 
 export const zq = zQueryBuilder(query)
 export const zm = zMutationBuilder(mutation)
 export const za = zActionBuilder(action)
 ```
 
-Similarly, `zCustomQueryBuilder`, `zCustomMutationBuilder`, and `zCustomActionBuilder` still work for custom context, but `.withContext()` from `initZodvex` is now the recommended approach.
+Similarly, `zCustomQueryBuilder`, `zCustomMutationBuilder`, and `zCustomActionBuilder` still work for custom context, but they now live under `zodvex/legacy`. `.withContext()` from `initZodvex` is the recommended approach.
 
 ```typescript
 // Legacy custom builder
-import { zCustomQueryBuilder, customCtx } from 'zodvex/server'
+import { zCustomQueryBuilder } from 'zodvex/legacy'
+import { customCtx } from 'zodvex/server'
 import { type QueryCtx } from './_generated/server'
 
 export const authQuery = zCustomQueryBuilder(

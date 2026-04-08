@@ -14,15 +14,6 @@
 export { customCtx } from 'convex-helpers/server/customFunctions'
 // Action context wrapping (auto-codec for runQuery/runMutation in actions)
 export { createZodvexActionCtx } from '../../internal/actionCtx'
-// Function builders (named — all deprecated)
-export {
-  zActionBuilder,
-  zCustomActionBuilder,
-  zCustomMutationBuilder,
-  zCustomQueryBuilder,
-  zMutationBuilder,
-  zQueryBuilder
-} from '../../internal/builders'
 // Custom function utilities (named — hide customFnBuilder, Overwrite re-export)
 export {
   type CustomBuilder,
@@ -75,5 +66,3 @@ export type {
 export * from '../../internal/schema'
 // Schema helpers (pure Zod, no server deps)
 export { addSystemFields } from '../../internal/schemaHelpers'
-// Table creation and helpers (named — hide union internals)
-export { zodDoc, zodDocOrNull, zodTable } from '../../legacy/tables'

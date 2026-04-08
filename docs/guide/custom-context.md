@@ -46,10 +46,11 @@ export const updateProfile = authedMutation({
 
 ## Legacy: `zCustomQueryBuilder` / `zCustomMutationBuilder`
 
-For projects not using `initZodvex`, the standalone builders remain available:
+For projects not using `initZodvex`, the standalone legacy builders remain available from `zodvex/legacy`:
 
 ```ts
-import { zCustomQueryBuilder, zCustomMutationBuilder, customCtx } from 'zodvex/server'
+import { zCustomQueryBuilder, zCustomMutationBuilder } from 'zodvex/legacy'
+import { customCtx } from 'zodvex/server'
 import { type QueryCtx, type MutationCtx, query, mutation } from './_generated/server'
 
 // Add user to all queries
@@ -91,7 +92,7 @@ export const updateProfile = authMutation({
 The `onSuccess` callback follows convex-helpers' `Customization` convention and is the only hook point zodvex exposes. Return it from your customization's `input` function:
 
 ```ts
-import { zCustomMutationBuilder } from 'zodvex/server'
+import { zCustomMutationBuilder } from 'zodvex/legacy'
 import { type MutationCtx, mutation } from './_generated/server'
 
 export const secureMutation = zCustomMutationBuilder(mutation, {

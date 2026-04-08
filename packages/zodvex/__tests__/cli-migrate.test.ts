@@ -338,6 +338,20 @@ export { defineZodSchema, initZodvex, customCtx }
       expect(content).not.toContain("from 'zodvex'\n")
     })
 
+    it('moves deprecated server imports to zodvex/legacy', () => {
+      writeFile(
+        tmpDir,
+        'convex/legacy.ts',
+        `import { zQueryBuilder, zodTable } from 'zodvex/server'
+export { zQueryBuilder, zodTable }
+`
+      )
+      migrate(tmpDir, { dryRun: false })
+      const content = readFile(path.join(tmpDir, 'convex/legacy.ts'))
+      expect(content).toContain("import { zQueryBuilder, zodTable } from 'zodvex/legacy'")
+      expect(content).not.toContain("from 'zodvex/server'")
+    })
+
     it('splits mixed root imports across zodvex, zodvex/server, and zodvex/legacy', () => {
       writeFile(
         tmpDir,

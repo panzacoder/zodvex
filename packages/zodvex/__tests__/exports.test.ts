@@ -218,21 +218,9 @@ describe('zodvex/core compatibility alias', () => {
 })
 
 describe('zodvex/server exports', () => {
-  it('exports zodTable', async () => {
-    const { zodTable } = await import('../src/server')
-    expect(zodTable).toBeDefined()
-  })
-
   it('exports customCtx', async () => {
     const { customCtx } = await import('../src/server')
     expect(customCtx).toBeDefined()
-  })
-
-  it('exports function builders', async () => {
-    const { zQueryBuilder, zMutationBuilder, zActionBuilder } = await import('../src/server')
-    expect(zQueryBuilder).toBeDefined()
-    expect(zMutationBuilder).toBeDefined()
-    expect(zActionBuilder).toBeDefined()
   })
 
   it('exports custom function utilities', async () => {
@@ -289,6 +277,19 @@ describe('zodvex/server exports', () => {
     const server = await import('../src/server')
     expect((server as any).composeCustomizations).toBeUndefined()
     expect((server as any).createZodvexBuilder).toBeUndefined()
+  })
+
+  it('does NOT export deprecated legacy helpers', async () => {
+    const server = await import('../src/server')
+    expect((server as any).zodTable).toBeUndefined()
+    expect((server as any).zodDoc).toBeUndefined()
+    expect((server as any).zodDocOrNull).toBeUndefined()
+    expect((server as any).zQueryBuilder).toBeUndefined()
+    expect((server as any).zMutationBuilder).toBeUndefined()
+    expect((server as any).zActionBuilder).toBeUndefined()
+    expect((server as any).zCustomQueryBuilder).toBeUndefined()
+    expect((server as any).zCustomMutationBuilder).toBeUndefined()
+    expect((server as any).zCustomActionBuilder).toBeUndefined()
   })
 })
 

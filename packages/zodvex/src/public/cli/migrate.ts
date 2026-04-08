@@ -196,6 +196,7 @@ function classifyImport(imported: string): ImportGroup {
  * Update import specifiers:
  * - remove `zid` from zodvex root/core imports and add `zx` if needed
  * - rewrite `zodvex/core` to `zodvex`
+ * - move deprecated server imports from `zodvex/server` to `zodvex/legacy`
  * - move legacy-only symbols to `zodvex/legacy`
  * - move server-only symbols to `zodvex/server`
  *
@@ -210,7 +211,7 @@ function applyImportUpdates(content: string): string {
 
   return content.replace(importRe, (match, specifiers: string, moduleStr: string) => {
     const modulePath = moduleStr.slice(1, -1)
-    if (modulePath !== 'zodvex' && modulePath !== 'zodvex/core') {
+    if (modulePath !== 'zodvex' && modulePath !== 'zodvex/core' && modulePath !== 'zodvex/server') {
       return match
     }
 
@@ -243,13 +244,17 @@ function applyImportUpdates(content: string): string {
 
     const rewritten: string[] = []
 
-    if (groups.root.length > 0) {
+    if (modulePath === 'zodvex/server') {
+      if (groups.server.length > 0 || groups.root.length > 0) {
+        rewritten.push(buildImport('zodvex/server', [...groups.server, ...groups.root]))
+      }
+    } else if (groups.root.length > 0) {
       rewritten.push(buildImport('zodvex', groups.root))
     } else if (modulePath === 'zodvex/core' && removedZid) {
       rewritten.push(buildImport('zodvex', ['zx']))
     }
 
-    if (groups.server.length > 0) {
+    if (modulePath !== 'zodvex/server' && groups.server.length > 0) {
       rewritten.push(buildImport('zodvex/server', groups.server))
     }
 

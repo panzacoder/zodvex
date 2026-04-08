@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { zx } from '../src/internal/zx'
-import { zCustomQuery, zCustomQueryBuilder } from '../src/server'
+import { zCustomQueryBuilder } from '../src/legacy'
+import { zCustomQuery } from '../src/server'
 
 // Mock Convex query builder
 const mockQueryBuilder = (fn: any) => fn
