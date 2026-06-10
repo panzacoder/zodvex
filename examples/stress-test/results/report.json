@@ -1,5 +1,5 @@
 {
-  "date": "2026-05-20T00:42:20.650Z",
+  "date": "2026-06-09T18:25:15.976Z",
   "budget": 64,
   "results": [
     {
@@ -9,8 +9,8 @@
         {
           "variant": "zod",
           "count": 50,
-          "heapDeltaMB": 20.01,
-          "heapPeakMB": 22.43,
+          "heapDeltaMB": 20,
+          "heapPeakMB": 22.42,
           "modulesLoaded": 100
         },
         {
@@ -23,14 +23,14 @@
         {
           "variant": "zod",
           "count": 150,
-          "heapDeltaMB": 57.56,
-          "heapPeakMB": 59.98,
+          "heapDeltaMB": 57.54,
+          "heapPeakMB": 59.97,
           "modulesLoaded": 300
         },
         {
           "variant": "zod",
           "count": 200,
-          "heapDeltaMB": 76.59,
+          "heapDeltaMB": 76.6,
           "heapPeakMB": 79.01,
           "modulesLoaded": 400
         },
@@ -44,7 +44,7 @@
         {
           "variant": "zod",
           "count": 163,
-          "heapDeltaMB": 62.57,
+          "heapDeltaMB": 62.58,
           "heapPeakMB": 65,
           "modulesLoaded": 326
         },
@@ -58,8 +58,8 @@
         {
           "variant": "zod",
           "count": 166,
-          "heapDeltaMB": 63.83,
-          "heapPeakMB": 66.25,
+          "heapDeltaMB": 63.82,
+          "heapPeakMB": 66.24,
           "modulesLoaded": 332
         }
       ]
@@ -72,13 +72,13 @@
           "variant": "zod + slim",
           "count": 50,
           "heapDeltaMB": 15.46,
-          "heapPeakMB": 17.89,
+          "heapPeakMB": 17.88,
           "modulesLoaded": 100
         },
         {
           "variant": "zod + slim",
           "count": 100,
-          "heapDeltaMB": 29.81,
+          "heapDeltaMB": 29.82,
           "heapPeakMB": 32.23,
           "modulesLoaded": 200
         },
@@ -92,36 +92,36 @@
         {
           "variant": "zod + slim",
           "count": 200,
-          "heapDeltaMB": 58.45,
+          "heapDeltaMB": 58.47,
           "heapPeakMB": 60.88,
           "modulesLoaded": 400
         },
         {
           "variant": "zod + slim",
           "count": 250,
-          "heapDeltaMB": 72.52,
+          "heapDeltaMB": 72.53,
           "heapPeakMB": 74.95,
           "modulesLoaded": 500
         },
         {
           "variant": "zod + slim",
           "count": 225,
-          "heapDeltaMB": 65.46,
-          "heapPeakMB": 67.88,
+          "heapDeltaMB": 65.47,
+          "heapPeakMB": 67.9,
           "modulesLoaded": 450
         },
         {
           "variant": "zod + slim",
           "count": 213,
-          "heapDeltaMB": 61.96,
-          "heapPeakMB": 64.39,
+          "heapDeltaMB": 61.95,
+          "heapPeakMB": 64.38,
           "modulesLoaded": 426
         },
         {
           "variant": "zod + slim",
           "count": 219,
           "heapDeltaMB": 63.68,
-          "heapPeakMB": 66.1,
+          "heapPeakMB": 66.11,
           "modulesLoaded": 438
         },
         {
@@ -141,20 +141,20 @@
           "variant": "mini",
           "count": 50,
           "heapDeltaMB": 9.45,
-          "heapPeakMB": 11.69,
+          "heapPeakMB": 11.7,
           "modulesLoaded": 100
         },
         {
           "variant": "mini",
           "count": 100,
-          "heapDeltaMB": 17.97,
-          "heapPeakMB": 20.22,
+          "heapDeltaMB": 17.99,
+          "heapPeakMB": 20.24,
           "modulesLoaded": 200
         },
         {
           "variant": "mini",
           "count": 150,
-          "heapDeltaMB": 26.4,
+          "heapDeltaMB": 26.41,
           "heapPeakMB": 28.66,
           "modulesLoaded": 300
         },
@@ -162,7 +162,7 @@
           "variant": "mini",
           "count": 200,
           "heapDeltaMB": 34.99,
-          "heapPeakMB": 37.23,
+          "heapPeakMB": 37.24,
           "modulesLoaded": 400
         },
         {
@@ -175,8 +175,8 @@
         {
           "variant": "mini",
           "count": 300,
-          "heapDeltaMB": 51.72,
-          "heapPeakMB": 53.97,
+          "heapDeltaMB": 51.75,
+          "heapPeakMB": 54,
           "modulesLoaded": 600
         },
         {
@@ -204,21 +204,21 @@
           "variant": "mini",
           "count": 363,
           "heapDeltaMB": 62.47,
-          "heapPeakMB": 64.71,
+          "heapPeakMB": 64.72,
           "modulesLoaded": 726
         },
         {
           "variant": "mini",
           "count": 369,
-          "heapDeltaMB": 63.51,
+          "heapDeltaMB": 63.52,
           "heapPeakMB": 65.77,
           "modulesLoaded": 738
         },
         {
           "variant": "mini",
           "count": 372,
-          "heapDeltaMB": 64.02,
-          "heapPeakMB": 66.26,
+          "heapDeltaMB": 64.01,
+          "heapPeakMB": 66.27,
           "modulesLoaded": 744
         }
       ]
@@ -237,22 +237,22 @@
         {
           "variant": "mini + slim",
           "count": 100,
-          "heapDeltaMB": 13.54,
+          "heapDeltaMB": 13.55,
           "heapPeakMB": 15.79,
           "modulesLoaded": 200
         },
         {
           "variant": "mini + slim",
           "count": 150,
-          "heapDeltaMB": 19.72,
+          "heapDeltaMB": 19.71,
           "heapPeakMB": 21.97,
           "modulesLoaded": 300
         },
         {
           "variant": "mini + slim",
           "count": 200,
-          "heapDeltaMB": 26.05,
-          "heapPeakMB": 28.3,
+          "heapDeltaMB": 26.06,
+          "heapPeakMB": 28.31,
           "modulesLoaded": 400
         },
         {
@@ -266,14 +266,14 @@
           "variant": "mini + slim",
           "count": 300,
           "heapDeltaMB": 38.32,
-          "heapPeakMB": 40.56,
+          "heapPeakMB": 40.57,
           "modulesLoaded": 600
         },
         {
           "variant": "mini + slim",
           "count": 350,
           "heapDeltaMB": 44.65,
-          "heapPeakMB": 46.9,
+          "heapPeakMB": 46.89,
           "modulesLoaded": 700
         },
         {
