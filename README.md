@@ -170,7 +170,7 @@ zodvex includes an optional CLI that generates typed client code:
 
 - **Typed hooks** — `useZodQuery`, `useZodMutation` with automatic codec decode
 - **Boundary helpers** — `encodeArgs`, `decodeResult` for custom client integrations
-- **Cross-function auto-codec** — `ctx.runQuery` / `ctx.runMutation` encode args + decode results, and `ctx.scheduler.runAfter` / `ctx.scheduler.runAt` encode args, via the registry. Pass natural decoded values; zodvex encodes them to wire at the call site.
+- **Cross-function auto-codec** — `ctx.runQuery` / `ctx.runMutation` encode args + decode results, and `ctx.scheduler.runAfter` / `ctx.scheduler.runAt` encode args, via the registry. Pass natural decoded values; zodvex encodes them to wire at the call site. **Requires wiring the generated registry into `initZodvex`** (`registry: () => zodvexRegistry`) — without it, those call sites pass values through untransformed, and `initZodvex` warns at startup if your schema contains codecs.
 
 ```bash
 zodvex generate   # one-shot generation

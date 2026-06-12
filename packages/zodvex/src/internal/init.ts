@@ -11,6 +11,7 @@ import type {
 import { NoOp } from 'convex-helpers/server/customFunctions'
 import type { z } from 'zod'
 import { createCodecCallOverrides } from './actionCtx'
+import { tableMapContainsCodecs } from './containsCodec'
 import type { CustomBuilder } from './custom'
 import { zCustomAction, zCustomMutation, zCustomQuery } from './custom'
 import { createZodvexCustomization } from './customization'
@@ -218,6 +219,20 @@ export function defineContext<
   return customization
 }
 
+/**
+ * Options for {@link initZodvex}.
+ *
+ * `registry` enables cross-function codec auto-encoding: `ctx.runQuery` /
+ * `ctx.runMutation` encode codec args and decode results (actions), and
+ * `ctx.scheduler.runAfter` / `ctx.scheduler.runAt` encode codec args
+ * (actions and mutations). Pass a thunk returning the generated registry
+ * (`registry: () => zodvexRegistry` from `convex/_zodvex/api`, produced by
+ * `zodvex generate`). Without it, none of those call sites transform codec
+ * values — so if the schema contains codecs, omitting it logs a one-time
+ * warning. Pass `registry: false` to acknowledge and silence the warning.
+ */
+type InitZodvexOptions = { registry?: (() => AnyRegistry) | false }
+
 // Overload 1: wrapDb: false — no codec DB wrapping
 export function initZodvex<DM extends GenericDataModel>(
   schema: { __zodTableMap: ZodTableMap },
@@ -229,7 +244,7 @@ export function initZodvex<DM extends GenericDataModel>(
     internalMutation: MutationBuilder<DM, 'internal'>
     internalAction: ActionBuilder<DM, 'internal'>
   },
-  options: { wrapDb: false; registry?: () => AnyRegistry }
+  options: InitZodvexOptions & { wrapDb: false }
 ): {
   zq: ZodvexBuilder<'query', NoCodecCtx, GenericQueryCtx<DM>, 'public'>
   zm: ZodvexBuilder<'mutation', NoCodecCtx, GenericMutationCtx<DM>, 'public'>
@@ -255,7 +270,7 @@ export function initZodvex<
     internalMutation: MutationBuilder<DM, 'internal'>
     internalAction: ActionBuilder<DM, 'internal'>
   },
-  options?: { wrapDb?: true; registry?: () => AnyRegistry }
+  options?: InitZodvexOptions & { wrapDb?: true }
 ): {
   zq: ZodvexBuilder<'query', { db: ZodvexDatabaseReader<DM, DD> }, GenericQueryCtx<DM>, 'public'>
   zm: ZodvexBuilder<
@@ -279,13 +294,17 @@ export function initZodvex<
 export function initZodvex(
   schema: { __zodTableMap: ZodTableMap },
   server: InitServerBuilders,
-  options?: { wrapDb?: boolean; registry?: () => AnyRegistry }
+  options?: { wrapDb?: boolean; registry?: (() => AnyRegistry) | false }
 ) {
   const codec = createZodvexCustomization(schema.__zodTableMap)
   const noOp = createNoOpCustomization()
   const wrap = options?.wrapDb !== false
 
-  const registryThunk = options?.registry
+  const registryOption = options?.registry
+  if (registryOption === undefined) {
+    warnIfCodecsWithoutRegistry(schema.__zodTableMap)
+  }
+  const registryThunk = registryOption === false ? undefined : registryOption
   const actionCust = createActionCustomization(registryThunk, noOp)
   const customizations = {
     query: wrap ? codec.query : noOp,
@@ -298,6 +317,35 @@ export function initZodvex(
 
 function createNoOpCustomization(): InternalCustomization {
   return { args: {} as Record<string, never>, input: NoOp.input }
+}
+
+let warnedMissingRegistry = false
+
+/** @internal Exported for testing only -- resets the one-time warning guard. */
+export function __resetMissingRegistryWarning() {
+  warnedMissingRegistry = false
+}
+
+/**
+ * The missing-`registry` footgun: a schema with codecs but no `registry`
+ * option means cross-function codec auto-encoding is silently disabled —
+ * ctx.runQuery/runMutation results come back as raw wire values in actions,
+ * and ctx.scheduler.runAfter/runAt args are not encoded. Warn once so a
+ * consumer can't ship that misconfiguration without noticing.
+ */
+function warnIfCodecsWithoutRegistry(tableMap: ZodTableMap) {
+  if (warnedMissingRegistry) return
+  if (!tableMapContainsCodecs(tableMap)) return
+  warnedMissingRegistry = true
+  console.warn(
+    '[zodvex] initZodvex: your schema contains codecs (e.g. zx.date()), but no `registry` ' +
+      'option was provided, so cross-function codec auto-encoding is DISABLED: ' +
+      'ctx.runQuery/ctx.runMutation results are not decoded in actions, and ' +
+      'ctx.scheduler.runAfter/runAt args are not encoded. ' +
+      'Run `npx zodvex generate` and pass `registry: () => zodvexRegistry` ' +
+      "(imported from './_zodvex/api.js'), or pass `registry: false` to acknowledge " +
+      'and silence this warning. See https://github.com/panzacoder/zodvex/blob/main/docs/guide/codegen.md'
+  )
 }
 
 function createActionCustomization(

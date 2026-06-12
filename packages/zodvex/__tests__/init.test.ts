@@ -1,7 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { zCustomQuery } from '../src/internal/custom'
-import { composeCustomizations, createZodvexBuilder, initZodvex } from '../src/internal/init'
+import {
+  __resetMissingRegistryWarning,
+  composeCustomizations,
+  createZodvexBuilder,
+  initZodvex
+} from '../src/internal/init'
 import { zx } from '../src/internal/zx'
 import {
   createMockDbReader,
@@ -709,6 +714,126 @@ describe('initZodvex with registry', () => {
 
     // No registry -> no encoding -> Date passes through unchanged
     expect(captured[2].dueAt).toBeInstanceOf(Date)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Missing-registry warning: a schema with codecs but no `registry` option
+// silently disables cross-function codec auto-encoding — initZodvex must
+// warn (once) so a consumer can't ship that misconfiguration unnoticed.
+// ---------------------------------------------------------------------------
+
+describe('initZodvex missing-registry warning', () => {
+  const codecSchema = { __zodTableMap: { users: userSchemas } }
+  const plainSchema = {
+    __zodTableMap: {
+      notes: {
+        doc: z.object({ _id: z.string(), _creationTime: z.number(), text: z.string() }),
+        insert: z.object({ text: z.string() })
+      }
+    }
+  }
+  const mockServer = {
+    query: (fn: any) => fn,
+    mutation: (fn: any) => fn,
+    action: (fn: any) => fn,
+    internalQuery: (fn: any) => fn,
+    internalMutation: (fn: any) => fn,
+    internalAction: (fn: any) => fn
+  }
+
+  let warnSpy: ReturnType<typeof vi.spyOn>
+
+  beforeEach(() => {
+    __resetMissingRegistryWarning()
+    warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {
+      /* swallow output — calls are asserted via the spy */
+    })
+  })
+
+  afterEach(() => {
+    warnSpy.mockRestore()
+  })
+
+  it('warns when the schema contains codecs and registry is omitted', () => {
+    initZodvex(codecSchema, mockServer as any)
+
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    const message = warnSpy.mock.calls[0][0] as string
+    expect(message).toContain('[zodvex]')
+    expect(message).toContain('registry')
+    expect(message).toContain('auto-encoding')
+  })
+
+  it('warns at most once across repeated init calls', () => {
+    initZodvex(codecSchema, mockServer as any)
+    initZodvex(codecSchema, mockServer as any)
+
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('warns with wrapDb: false too (cross-function encoding is independent of DB wrapping)', () => {
+    initZodvex(codecSchema, mockServer as any, { wrapDb: false })
+
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not warn when a registry thunk is provided', () => {
+    initZodvex(codecSchema, mockServer as any, { registry: () => ({}) })
+
+    expect(warnSpy).not.toHaveBeenCalled()
+  })
+
+  it('does not warn when registry: false is passed (explicit opt-out)', () => {
+    initZodvex(codecSchema, mockServer as any, { registry: false })
+
+    expect(warnSpy).not.toHaveBeenCalled()
+  })
+
+  it('registry: false behaves like no registry (no codec wrapping)', async () => {
+    const ts = 1700000000000
+    const { za } = initZodvex(codecSchema, mockServer as any, { registry: false })
+
+    const fn = za({
+      handler: async (ctx: any) => ctx.runQuery({} as any)
+    })
+
+    const rawCtx = {
+      runQuery: async () => ({ createdAt: ts }),
+      runMutation: async () => undefined,
+      runAction: async () => undefined,
+      auth: { getUserIdentity: async () => null }
+    }
+
+    const result: any = await fn.handler(rawCtx, {})
+    expect(result.createdAt).toBe(ts)
+  })
+
+  it('does not warn when the schema has no codecs', () => {
+    initZodvex(plainSchema, mockServer as any)
+
+    expect(warnSpy).not.toHaveBeenCalled()
+  })
+
+  it('detects codecs nested in arrays/objects/unions', () => {
+    const nestedSchema = {
+      __zodTableMap: {
+        events: {
+          doc: z.object({
+            _id: z.string(),
+            _creationTime: z.number(),
+            meta: z.object({
+              history: z.array(z.union([z.string(), zx.date()]))
+            })
+          }),
+          insert: z.object({ title: z.string() })
+        }
+      }
+    }
+
+    initZodvex(nestedSchema, mockServer as any)
+
+    expect(warnSpy).toHaveBeenCalledTimes(1)
   })
 })
 

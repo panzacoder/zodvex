@@ -83,6 +83,9 @@ The `registry` option is a thunk (`() => zodvexRegistry`) to avoid a circular-im
 
 When the registry is provided, `za` and `zia` replace `ctx.runQuery` and `ctx.runMutation` with codec-aware versions that **encode args** (decoded → wire) before the call and **decode results** (wire → runtime) after, using the registry's `args` / `returns` schemas. The mutation builders (`zm` / `zim`) likewise wrap `ctx.scheduler.runAfter` / `ctx.scheduler.runAt` to encode args. This means you can pass natural decoded values when calling into another wrapped function — including codecs whose runtime form can't cross the Convex boundary as-is (e.g. a Symbol-valued field) — and zodvex encodes them to wire at the call site, symmetric with the inbound decode the receiver already performs.
 
+> [!WARNING]
+> **Without the `registry` option, none of this happens** — `ctx.runQuery` / `ctx.runMutation` / `ctx.scheduler.runAfter` / `ctx.scheduler.runAt` pass values through untransformed, regardless of `wrapDb`. Because shipping with auto-encode silently off is an easy footgun, `initZodvex` logs a one-time warning when your schema contains codecs but no `registry` was passed. If you genuinely don't need cross-function codec calls (e.g. you have no actions or scheduled functions touching codec values), pass `registry: false` to acknowledge and silence the warning.
+
 ## Generated files
 
 Running `zodvex generate` writes four file pairs (`.js` + `.d.ts`) into `convex/_zodvex/`:
