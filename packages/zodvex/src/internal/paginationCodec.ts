@@ -3,6 +3,9 @@ import { createBoundaryHelpers, resolveFunctionPath } from './boundaryHelpers'
 import type { AnyRegistry } from './types'
 import { $ZodArray, $ZodObject, clone } from './zod-core'
 
+// Keep pagination usable in browsers without Object.hasOwn (e.g. Chrome 92).
+const hasOwn = Object.prototype.hasOwnProperty
+
 /** Aggregate pagination only exposes items, not the original page envelopes. */
 export function createPaginationCodec(registry: AnyRegistry) {
   const argsRegistry: AnyRegistry = Object.create(null)
@@ -21,7 +24,7 @@ export function createPaginationCodec(registry: AnyRegistry) {
 
   function encodeArgs(ref: FunctionReference<'query'>, args: unknown): any {
     const path = resolveFunctionPath(ref)
-    if (path !== null && !Object.hasOwn(argsRegistry, path)) {
+    if (path !== null && !hasOwn.call(argsRegistry, path)) {
       const schema = registry[path]?.args
       if (schema) {
         if (!(schema instanceof $ZodObject) || schema._zod.def.checks?.length) {
@@ -38,7 +41,7 @@ export function createPaginationCodec(registry: AnyRegistry) {
 
   function decodeResults(ref: FunctionReference<'query'>, results: unknown[]): any[] {
     const path = resolveFunctionPath(ref)
-    if (path !== null && !Object.hasOwn(resultsRegistry, path)) {
+    if (path !== null && !hasOwn.call(resultsRegistry, path)) {
       const schema = registry[path]?.returns
       if (schema) {
         if (!(schema instanceof $ZodObject) || schema._zod.def.checks?.length) {
