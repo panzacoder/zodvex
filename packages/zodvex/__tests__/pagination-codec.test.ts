@@ -25,6 +25,23 @@ describe('pagination codec', () => {
     expect(codec.decodeResults(ref, [{ at: 123 }])).toEqual([{ at: new Date(123) }])
     expect(() => codec.decodeResults(ref, [{ at: 'invalid' }])).toThrow()
   })
+  it.each(['encode', 'decode'] as const)('can %s without Object.hasOwn', direction => {
+    const codec = createPaginationCodec({ 'tasks:list': { args, returns } })
+    const descriptor = Object.getOwnPropertyDescriptor(Object, 'hasOwn')
+    let result: unknown
+
+    Reflect.deleteProperty(Object, 'hasOwn')
+    try {
+      result =
+        direction === 'encode'
+          ? codec.encodeArgs(ref, { after: new Date(123) })
+          : codec.decodeResults(ref, [{ at: 123 }])
+    } finally {
+      if (descriptor) Object.defineProperty(Object, 'hasOwn', descriptor)
+    }
+
+    expect(result).toEqual(direction === 'encode' ? { after: 123 } : [{ at: new Date(123) }])
+  })
   it('passes through functions without schemas', () => {
     const codec = createPaginationCodec({})
     const items = [{ at: 123 }]
