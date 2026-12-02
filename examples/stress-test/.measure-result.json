@@ -1,0 +1,12 @@
+{
+  "dir": "/Users/jake/dev/zodvex/examples/stress-test/convex/compiled",
+  "runtime": "mini",
+  "heapBefore": 2361793,
+  "heapAfter": 4548225,
+  "heapDelta": 2186432,
+  "heapDeltaMB": "2.09",
+  "heapPeakMB": "4.34",
+  "modulesLoaded": 22,
+  "modulesFailed": 0,
+  "timestamp": "2026-06-12T14:35:45.314Z"
+}
