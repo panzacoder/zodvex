@@ -207,7 +207,10 @@ describe('codegen e2e', () => {
     // Should contain extractCodec references
     expect(apiJs).toContain('extractCodec')
     expect(apiJs).toContain("from 'zodvex'")
-    expect(apiJs).toContain('extractCodec')
+    // Model codec vars are lazy accessors, not top-level extractCodec() calls,
+    // so importing the registry does not build the referenced models' schemas.
+    expect(apiJs).toMatch(/^const \w+ = __lazyCodec\(\(\) => extractCodec\(/m)
+    expect(apiJs).not.toMatch(/^const \w+ = extractCodec\(/m)
   })
 
   it('schema.js has no duplicate exports when barrel files exist', async () => {

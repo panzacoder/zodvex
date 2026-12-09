@@ -519,6 +519,88 @@ describe('model-embedded codec resolution', () => {
     expect(output).not.toMatch(/_mc\d/)
   })
 
+  it('defers model codec extraction until a registry entry that uses it is read', () => {
+    const funcs: DiscoveredFunction[] = [
+      {
+        functionPath: 'users:update',
+        exportName: 'update',
+        sourceFile: 'users.ts',
+        zodArgs: z.object({ name: z.string(), email: testCodec }),
+        zodReturns: undefined
+      },
+      {
+        functionPath: 'users:setEmail',
+        exportName: 'setEmail',
+        sourceFile: 'users.ts',
+        zodArgs: z.object({ email: testCodec }),
+        zodReturns: undefined
+      },
+      {
+        functionPath: 'users:ping',
+        exportName: 'ping',
+        sourceFile: 'users.ts',
+        zodArgs: z.object({ n: z.number() }),
+        zodReturns: undefined
+      }
+    ]
+    const { js } = generateApiFile(funcs, [codecModel], [], modelCodecs)
+
+    // Every property access on a stub yields the stub; calls are counted.
+    let modelReads = 0
+    const model: unknown = new Proxy(
+      {},
+      {
+        get: () => {
+          modelReads++
+          return model
+        }
+      }
+    )
+    let extractCalls = 0
+    const extractCodec = (schema: unknown) => {
+      extractCalls++
+      return { extracted: schema }
+    }
+    const zStub: unknown = new Proxy(
+      function stub() {
+        /* callable proxy target */
+      },
+      {
+        get: () => zStub,
+        apply: () => zStub
+      }
+    )
+    const body = `${js
+      .split('\n')
+      .filter(line => !line.startsWith('import '))
+      .join('\n')
+      .replace('export const zodvexRegistry', 'const zodvexRegistry')}\nreturn zodvexRegistry`
+    const registry = new Function('z', 'zx', 'extractCodec', 'UserModel', body)(
+      zStub,
+      zStub,
+      extractCodec,
+      model
+    ) as Record<string, unknown>
+
+    // Loading the module touches no model schema and extracts nothing
+    expect(modelReads).toBe(0)
+    expect(extractCalls).toBe(0)
+
+    // An entry without the codec still leaves the model alone
+    registry['users:ping']
+    expect(modelReads).toBe(0)
+    expect(extractCalls).toBe(0)
+
+    // First entry using the codec extracts it once
+    registry['users:update']
+    expect(extractCalls).toBe(1)
+    expect(modelReads).toBeGreaterThan(0)
+
+    // A second entry sharing the codec reuses the extracted instance
+    registry['users:setEmail']
+    expect(extractCalls).toBe(1)
+  })
+
   it('derives names from nested access paths', () => {
     const nestedCodec = zx.codec(
       z.object({ value: z.string() }),
