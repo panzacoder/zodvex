@@ -5,12 +5,16 @@
 
 ## Recommendation
 
-**Compiling Zod away is feasible, but hold it until context reuse is settled.** A local trial of reuse
-on hotpot missed at most 1.5% of calls when errors were rare, which leaves a compiler almost nothing
-to save. If reuse turns out unsafe to depend on, or hosted Convex misses far more often, build the
-staged prototype below. Compiling is the only approach we
-found that lets people write plain eager Zod and gets a cold call close to plain Convex without
-relying on an experimental platform feature.
+**Keep going with the compiler, but only in the form where a function's graph never imports Zod.**
+A prototype of that form passed its gate on hosted Convex: one real zodvex model and function, compiled,
+ran a no-op in 1.6 ms of user time. A plain mutation took 1.4 ms and the same function through `zm`
+took 9.5 ms. With 32 models, compiled took 1.7 ms and `zm` took 10.2 (function form) or 22.9 (object
+form). ([Results](../../examples/stress-test/results/no-zod-prototype-2026-12-16/README.md))
+
+**Treat context reuse as an optional extra, not the plan.** It makes warm calls fast, but it is
+undocumented and its hosted miss rate is unknown. Compiling helps every call, and the two combine.
+
+Earlier measurements, with the compiled version keeping Zod behind a lazy `require()`:
 
 | 32 models, hosted Convex, p50 ms | No-op | Insert, read, delete one doc |
 |---|---:|---:|
@@ -25,7 +29,7 @@ All Zod rows include the import fix described under [stage 0](#stage-0-cheap-fix
 except the reuse no-op. The compiled row is hand-built, with a reduced `ctx.db` wrapper, so a real
 one will cost somewhat more. ([Results and steps](../../examples/stress-test/results/compile-ceiling-2026-12-16/README.md))
 
-**Context reuse could remove the reason to build it, depending on how often calls miss.**
+**What context reuse does and doesn't solve.**
 Convex's `experimental_reuseContext` makes the compiled and plain eager forms equal on warm calls
 (3.0 against 3.1 ms). On a miss they are far apart: about 10 ms compiled and 36 ms eager. A miss
 also costs about twice what the same call costs with reuse off.
@@ -208,12 +212,17 @@ Worth doing whatever happens to the compiler:
    module-level state. Include concurrent callers, errors and idle gaps. **Done on a local backend;
    a hosted run remains.**
 
-**Gate:** measure the miss rate at realistic load. With reuse on, compiling saves about 26 ms per
+**Gate for relying on reuse instead:** measure the miss rate at realistic load. With reuse on, compiling saves about 26 ms per
 miss over eager models, so an average of 0.3 ms per call at 1% misses, 2.6 ms at 10% and 8 ms at 30%.
-If misses are rare, their slow tail is acceptable, and Convex says the feature is safe to depend on,
-stop here.
+Reuse could replace the compiler only if misses are rare, their slow tail is acceptable, and Convex
+commits to the feature. Until then, carry on to stage 1.
 
 ### Stage 1: one real function, by hand-driven tooling
+
+**Started.** The [no-Zod prototype](../../examples/stress-test/no-zod/compile.ts) meets the "Zod not
+evaluated" and no-op criteria on a synthetic app, more strictly than written: Zod isn't in the graph at
+all. That rules out the lazy fallback to Zod, so generated code must build the per-field errors itself.
+The other criteria are open.
 
 Compile the args, returns and tables for one hotpot read and one write that don't import the
 field-security layer, plus the seven-endpoint fixture that #63 failed. No watch mode and no file
@@ -278,6 +287,16 @@ From the open-source backend at [`e335f5c`](https://github.com/get-convex/convex
 - Each isolate saves **one** module's context, and the scheduler prefers an isolate already
   holding the requested module
   ([`context_cache.rs`](https://github.com/get-convex/convex-backend/blob/e335f5c7c0e98d83761d42f64945cf3f314b1988/crates/isolate/src/context_cache.rs#L34-L182)).
+- Only queries and mutations reuse a context. Actions and HTTP actions never do.
+- Module load may read system tables (code, environment variables). Those reads are hashed, and a
+  saved context is used only if the hashes still match. Our tests of code pushes and environment
+  changes agree, but it is not a documented guarantee. A `Date.now()` read at load would stay stale.
+- **Why a miss costs more:** a reuse request with no matching context skips the app's idle isolates.
+  It starts a new isolate worker, or takes over the least recently used one
+  ([`client.rs`](https://github.com/get-convex/convex-backend/blob/aa33ea7/crates/isolate/src/client.rs#L1360-L1425)).
+  It can also lose the blank context that idle isolates prepare in advance. This is our reading of
+  the source, not a measured cause.
+- With one slot per isolate, many busy modules would compete. Our trials kept at most eight busy.
 - A context is saved only after a successful call, so a thrown error discards it
   ([`udf/mod.rs`](https://github.com/get-convex/convex-backend/blob/e335f5c7c0e98d83761d42f64945cf3f314b1988/crates/isolate/src/environment/udf/mod.rs#L911-L933)).
 
@@ -375,6 +394,10 @@ export const list = registeredFunctions.list;
   [#853](https://github.com/rjdellecese/confect/issues/853)).
 
 ## Limits of this research
+
+- The gain for hotpot is not measured. In the synthetic app Zod's startup is 2 to 5 ms, so it may not
+  explain most of hotpot's remaining 18 ms. Its field-security layer imports Zod and walks schemas at
+  load, so hotpot's functions can't leave Zod behind until that changes.
 
 - Misses were forced by new modules and thrown errors. How often hosted traffic misses is unknown, and
   so is why a miss costs more with reuse on.

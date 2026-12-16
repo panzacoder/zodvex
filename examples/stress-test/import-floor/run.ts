@@ -20,6 +20,8 @@ import { makeFunctionReference } from 'convex/server'
 import * as z from 'zod'
 import { defineZodModel, zx } from 'zodvex/core'
 import { parseCompletion, summarize, type CapacityCompletion } from '../capacity/measurements.js'
+import { compile, graph as bundleGraph } from '../no-zod/compile.js'
+import { appSource } from '../no-zod/source.js'
 import { emit } from './emit.js'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -174,6 +176,13 @@ const variants: Record<string, Record<string, string>> = {
   // Eight modules called in rotation: each isolate saves one module's context.
   reuse_object_schema_8_modules: reuse(graph('object', 'defineZodSchema'), 8),
 }
+// One zodvex app and the same app compiled so that its graph never imports Zod (see ../no-zod).
+const zodStyle = options.get('zod-import') === 'named' ? 'named' : 'namespace'
+for (const count of [1, 32]) {
+  variants[`zm_${count}_object`] = appSource(count, 'object', zodStyle)
+  variants[`zm_${count}_function_tables`] = appSource(count, 'function', zodStyle)
+  variants[`no_zod_${count}`] = await compile(appSource(count, 'object', zodStyle))
+}
 if (!readFileSync(join(root, 'node_modules/zodvex/dist/server/index.js'), 'utf8').includes('defineZodTables')) {
   for (const name of Object.keys(variants)) if (name.endsWith('_tables')) delete variants[name]
 }
@@ -186,6 +195,10 @@ mkdirSync(output, { recursive: true })
 const version = (name: string) => JSON.parse(readFileSync(join(root, 'node_modules', name, 'package.json'), 'utf8')).version
 writeFileSync(join(output, 'manifest.json'), JSON.stringify({
   run, deployment, calls, zodImport: options.get('zod-import') || 'namespace', rounds, modelCount, work: options.get('work') || 'noop', rowCount, mode: options.get('mode') || 'interleaved', startedAt: new Date().toISOString(), platform: `${process.platform} ${process.arch}`,
+  graphs: Object.fromEntries(await Promise.all(names.filter(name => /^(zm|no_zod)_/.test(name)).map(async name => {
+    const { bytes, zod, zodvex } = await bundleGraph(variants[name])
+    return [name, { bytes, zodFiles: zod.length, zodvexFiles: zodvex.length }]
+  }))),
   versions: Object.fromEntries(['convex', 'convex-helpers', 'zod', 'zodvex'].map(name => [name, version(name)])), variants,
 }, null, 2))
 
@@ -194,11 +207,14 @@ export const count = mutationGeneric({ args: {}, handler: async (ctx: any) => (a
 export const seed = mutationGeneric({ args: { n: v.number() }, handler: async (ctx: any, { n }) => { for (let i = 0; i < n; i++) await ctx.db.insert('t0', ${stored(String)}) } })
 export const clear = mutationGeneric({ args: {}, handler: async (ctx: any) => { const rows = await ctx.db.query('t0').take(1000); for (const row of rows) await ctx.db.delete(row._id); return rows.length } })
 `
+const idFunction = `
+export const id = mutationGeneric({ args: {}, handler: async (ctx: any) => { const id = await ctx.db.insert('t0', ${stored(String)}); await ctx.db.delete(id); return id } })
+`
 function push(files: Record<string, string>) {
   for (const name of readdirSync(convexDirectory)) {
     if (!['_generated', 'convex.config.ts'].includes(name)) rmSync(join(convexDirectory, name), { recursive: true, force: true })
   }
-  for (const [path, text] of Object.entries({ ...files, 'plain.ts': noop('run', '', work(String)) + (rowCount ? seedFunctions : '') })) {
+  for (const [path, text] of Object.entries({ ...files, 'plain.ts': noop('run', '', work(String)) + (rowCount ? seedFunctions : '') + idFunction })) {
     mkdirSync(dirname(join(convexDirectory, path)), { recursive: true })
     writeFileSync(join(convexDirectory, path), text)
   }
@@ -224,7 +240,9 @@ logs.stdout.on('data', data => {
 })
 
 const client = new ConvexHttpClient(`https://${deployment}.convex.cloud`, { logger: false })
-const reference = (module: string) => makeFunctionReference<'mutation', { marker: string }, null>(`${module}:run`)
+// `ref` is filled with a real id, since Convex checks the argument's id format.
+const wireDoc = { name: 'n', count: 1, active: true, createdAt: 1, updatedAt: 2, status: 'a', tags: ['x', 'y'], note: null, checkpoint: { at: 3, label: 'l' }, ref: 'r' }
+const reference = (module: string) => makeFunctionReference<'mutation', { marker: string; doc?: unknown }, unknown>(`${module}:run`)
 const rows: Row[] = []
 const collect = async (variant: string, round: number, expected: { id: string; role: Role }[]) => {
   const deadline = Date.now() + 15000
@@ -282,12 +300,13 @@ try {
         seeded = true
         for (let left = rowCount; left > 0; left -= 500) await client.mutation(admin('seed'), { n: Math.min(left, 500) })
       }
+      if (touch) wireDoc.ref = await client.mutation(admin('id'), {}) as never
       const probes = Object.keys(variants[variant]).filter(name => /^probe\d*\.ts$/.test(name)).map(name => name.slice(0, -3))
       const expected: { id: string; role: Role }[] = []
       for (let call = -3; call < calls; call++) {
         for (const role of call % 2 ? ['plain', 'probe'] as const : ['probe', 'plain'] as const) {
           const id = `${variant}/${round}/${role}/${call}`
-          await client.mutation(reference(role === 'plain' ? 'plain' : probes[(call + 3) % probes.length]), { marker: marker(id) })
+          await client.mutation(reference(role === 'plain' ? 'plain' : probes[(call + 3) % probes.length]), { marker: marker(id), ...(role === 'probe' && touch && /^(zm|no_zod)_/.test(variant) ? { doc: wireDoc } : {}) })
           if (call >= 0) expected.push({ id, role })
         }
       }
@@ -306,6 +325,6 @@ const summary = names.map(variant => {
 })
 writeFileSync(join(output, 'samples.json'), JSON.stringify(rows.map(({ completion, ...row }) => ({ ...row, executionMs: completion.executionMs, userExecutionMs: completion.userExecutionMs })), null, 1))
 writeFileSync(join(output, 'summary.json'), JSON.stringify(summary, null, 2))
-console.log(`\n| Variant | p50 ms [Q1, Q3] | plain control p50 | n |\n|---|---|---|---|`)
-for (const row of summary) console.log(`| ${row.variant} | ${row.probe.median!.toFixed(1)} [${row.probe.q1!.toFixed(1)}, ${row.probe.q3!.toFixed(1)}] | ${row.plain.median!.toFixed(1)} | ${row.probe.count} |`)
+console.log(`\n| Variant | p50 ms [Q1, Q3] | plain control p50 | user p50 | plain user p50 | n |\n|---|---|---|---|---|---|`)
+for (const row of summary) console.log(`| ${row.variant} | ${row.probe.median!.toFixed(1)} [${row.probe.q1!.toFixed(1)}, ${row.probe.q3!.toFixed(1)}] | ${row.plain.median!.toFixed(1)} | ${row.probeUser.median?.toFixed(1)} | ${row.plainUser.median?.toFixed(1)} | ${row.probe.count} |`)
 console.log(`\nWrote ${output}`)
