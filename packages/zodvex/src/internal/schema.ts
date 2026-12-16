@@ -6,7 +6,7 @@ import {
   type TableDefinition,
   type TableNamesInDataModel
 } from 'convex/server'
-import type { ObjectType, VObject } from 'convex/values'
+import type { GenericId, ObjectType, VObject } from 'convex/values'
 import type { ZodvexFilterBuilder } from './db'
 import {
   type ConvexValidatorFromZod,
@@ -175,15 +175,20 @@ type ConvexTablesFrom<T extends Record<string, ZodSchemaEntry>> = {
  * (e.g., zx.date() wire number → runtime Date).
  *
  * This is a phantom type — it exists only for TypeScript inference, never accessed at runtime.
- * Handles both full models (schema bundle with .doc) and slim models (no schema bundle)
- * by falling through to `any` when the schema shape doesn't match.
+ * Handles full models (schema bundle with .doc), zodTable entries (.doc) and slim
+ * models (user schema plus system fields), falling through to `any` otherwise.
  */
 export type DecodedDocFor<T extends Record<string, ZodSchemaEntry>> = {
   [K in keyof T & string]: T[K] extends { schema: { doc: infer D extends $ZodType } }
     ? zoutput<D>
     : T[K] extends { doc: infer D extends $ZodType }
       ? zoutput<D>
-      : any
+      : // Slim models (schemaHelpers: false, or fields given as a function):
+        // the doc schema is derived at runtime, so derive its output here from
+        // the user schema plus Convex's system fields.
+        T[K] extends { name: infer N extends string; validator: infer V extends $ZodType }
+        ? zoutput<V> & { _id: GenericId<N>; _creationTime: number }
+        : any
 }
 
 // ============================================================================
@@ -284,42 +289,8 @@ function tableFromModel(model: ZodModelEntry) {
  */
 export function defineZodSchema<T extends Record<string, ZodSchemaEntry>>(tables: T) {
   const convexTables: Record<string, any> = {}
-  const zodTableMap: ZodTableMap = {}
-
   for (const [name, entry] of Object.entries(tables)) {
-    if (isZodModelEntry(entry)) {
-      if (entry.name !== name) {
-        throw new Error(
-          `Model name '${entry.name}' does not match key '${name}'. ` +
-            `The model name must match the key in the schema definition.`
-        )
-      }
-      convexTables[name] = tableFromModel(entry)
-
-      // Only `doc` (read decode) and `insert` (write encode) are consumed at
-      // runtime by the DB wrapper. Full models already carry `meta.schemas.doc`
-      // and `meta.schemas.insert` — alias them (no allocation). Slim models go
-      // through cached zx helpers, so `doc`/`base` allocate at most once each.
-      const meta = getZodModelMeta(entry)
-      if (meta.schemas) {
-        zodTableMap[name] = {
-          doc: meta.schemas.doc,
-          insert: meta.schemas.insert
-        }
-      } else {
-        zodTableMap[name] = {
-          doc: zx.doc(entry),
-          insert: zx.base(entry)
-        }
-      }
-    } else {
-      convexTables[name] = entry.table
-      // zodTable produces a 6-schema bundle; we only need doc + insert.
-      zodTableMap[name] = {
-        doc: entry.schema.doc,
-        insert: entry.schema.insert
-      }
-    }
+    convexTables[name] = isZodModelEntry(entry) ? tableFromModel(entry) : entry.table
   }
 
   // Runtime builds convexTables dynamically (loop erases types).
@@ -327,8 +298,88 @@ export function defineZodSchema<T extends Record<string, ZodSchemaEntry>>(tables
   // defineSchema needs to produce a properly-typed DataModel.
   const convexSchema = defineSchema(convexTables as ConvexTablesFrom<T>)
 
-  const result = Object.assign(convexSchema, { __zodTableMap: zodTableMap })
+  const result = Object.assign(convexSchema, { __zodTableMap: buildZodTableMap(tables) })
   return result as typeof result & { __decodedDocs: DecodedDocFor<T> }
+}
+
+// ============================================================================
+// defineZodTables
+// ============================================================================
+
+/**
+ * The table map `initZodvex`, `createZodDbReader`/`createZodDbWriter` and
+ * `zodvexStream` need, without Convex's `defineSchema()`.
+ *
+ * `defineZodSchema()` also maps every model to Convex validators, which only
+ * a deploy needs. Function code that imports `schema.ts` pays that on every
+ * execution. Pass this object to `initZodvex` instead and keep `schema.ts`
+ * for deploys:
+ *
+ * ```ts
+ * // convex/tables.ts
+ * export const tables = defineZodTables({ users: UserModel, tasks: TaskModel })
+ *
+ * // convex/functions.ts
+ * export const { zq, zm, za } = initZodvex(tables, server, { registry: () => zodvexRegistry })
+ * ```
+ *
+ * Every table name is listed up front (`Object.keys` works, and the db
+ * wrapper resolves ids by name), but a table's `{ doc, insert }` schemas are
+ * built on its first read and memoized. With models whose fields are given as
+ * a function, a call that touches one table builds one table's schemas.
+ */
+export function defineZodTables<T extends Record<string, ZodSchemaEntry>>(tables: T) {
+  return { __zodTableMap: buildZodTableMap(tables) } as {
+    __zodTableMap: ZodTableMap
+    __decodedDocs: DecodedDocFor<T>
+  }
+}
+
+/**
+ * Builds a ZodTableMap whose entries are own, enumerable, memoizing getters.
+ * Model names are checked eagerly; no model schema is read until an entry is.
+ */
+function buildZodTableMap(tables: Record<string, ZodSchemaEntry>): ZodTableMap {
+  const zodTableMap: ZodTableMap = {}
+
+  for (const [name, entry] of Object.entries(tables)) {
+    if (isZodModelEntry(entry) && entry.name !== name) {
+      throw new Error(
+        `Model name '${entry.name}' does not match key '${name}'. ` +
+          `The model name must match the key in the schema definition.`
+      )
+    }
+
+    let built: ZodTableSchemas | undefined
+    Object.defineProperty(zodTableMap, name, {
+      enumerable: true,
+      configurable: false,
+      get() {
+        if (built === undefined) built = tableSchemasFor(entry)
+        return built
+      }
+    })
+  }
+
+  return zodTableMap
+}
+
+/**
+ * Only `doc` (read decode) and `insert` (write encode) are consumed at runtime
+ * by the DB wrapper. Full models already carry `meta.schemas.doc` and
+ * `meta.schemas.insert`, so they are aliased (no allocation). Slim models go
+ * through cached zx helpers, so `doc`/`base` allocate at most once each.
+ * zodTable produces a 6-schema bundle; only doc + insert are kept.
+ */
+function tableSchemasFor(entry: ZodSchemaEntry): ZodTableSchemas {
+  if (!isZodModelEntry(entry)) {
+    return { doc: entry.schema.doc, insert: entry.schema.insert }
+  }
+  const meta = getZodModelMeta(entry)
+  if (meta.schemas) {
+    return { doc: meta.schemas.doc, insert: meta.schemas.insert }
+  }
+  return { doc: zx.doc(entry), insert: zx.base(entry) }
 }
 
 // ============================================================================

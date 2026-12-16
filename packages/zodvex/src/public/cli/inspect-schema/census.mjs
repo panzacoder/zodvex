@@ -28,7 +28,10 @@ export function schemaCensus(schema) {
   const map = schema?.__zodTableMap
   if (!map || typeof map !== 'object' || Array.isArray(map))
     throw new Error('Expected defineZodSchema default export')
-  const entries = dataValues(map)
+  // Table map entries are zodvex's own memoized getters (built on first
+  // read); read them by key so every table is counted. Zod internals below
+  // are still walked through data properties only.
+  const entries = Object.keys(map).map(name => map[name])
   const roots = entries.flatMap(entry => [entry?.doc, entry?.insert])
   if (roots.some(root => !isSchema(root))) throw new Error('Incomplete Zod table map')
   return { models: entries.length, ...countSchemas(roots) }

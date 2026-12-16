@@ -231,6 +231,110 @@ function createSlimModel<Name extends string>(
   return model
 }
 
+/**
+ * A model definition given as a function. The function runs once, on the
+ * first read of anything schema-bearing (`fields`, `schema`, `validator`, the
+ * table map, `zx.*`), and every `.index()` chain step shares that one result.
+ */
+type LazyDefinition = {
+  resolve: () => {
+    fields: $ZodShape
+    schema: $ZodType | undefined
+    source: ZodvexModelDefinitionSource
+  }
+  validator: () => $ZodType
+}
+
+function lazyDefinition(name: string, build: () => $ZodShape | $ZodType): LazyDefinition {
+  let resolved: ReturnType<LazyDefinition['resolve']> | undefined
+  let validator: $ZodType | undefined
+  const resolve = () => {
+    if (resolved) return resolved
+    const out: unknown = build()
+    if (out instanceof $ZodType) {
+      resolved = { fields: {}, schema: out, source: 'schema' }
+    } else if (out !== null && typeof out === 'object' && !Array.isArray(out)) {
+      resolved = { fields: out as $ZodShape, schema: undefined, source: 'shape' }
+    } else {
+      throw new Error(
+        `[zodvex] defineZodModel('${name}', () => ...) must return a Zod shape or schema`
+      )
+    }
+    return resolved
+  }
+  return {
+    resolve,
+    validator: () => {
+      if (validator) return validator
+      const { fields, schema } = resolve()
+      validator = schema ?? z.object(fields)
+      return validator
+    }
+  }
+}
+
+/**
+ * Factory for models defined with a function. These are slim models: no
+ * pre-built schema bundle, with `fields` / `schema` resolved on first read and
+ * derived schemas built on demand through the cached `zx.*` helpers.
+ */
+function createLazyModel<Name extends string>(
+  name: Name,
+  definition: LazyDefinition,
+  indexState: ModelIndexState = emptyIndexState()
+): any {
+  const model: any = {
+    name,
+    get fields() {
+      return definition.resolve().fields
+    },
+    get schema() {
+      return definition.resolve().schema
+    },
+    indexes: indexState.indexes,
+    stagedIndexes: indexState.stagedIndexes,
+    searchIndexes: indexState.searchIndexes,
+    stagedSearchIndexes: indexState.stagedSearchIndexes,
+    vectorIndexes: indexState.vectorIndexes,
+    stagedVectorIndexes: indexState.stagedVectorIndexes,
+    get validator() {
+      return definition.validator()
+    },
+    index(
+      indexName: string,
+      indexFieldsOrConfig: IndexFieldsArg<string, string[]>,
+      options?: StagedOrUnstagedIndexOptions
+    ) {
+      const { fields: requested, staged } = normalizeIndexArg(indexFieldsOrConfig, options)
+      const next = withIndexEntry(
+        indexState,
+        'indexes',
+        indexName,
+        [...requested, '_creationTime'],
+        staged
+      )
+      return createLazyModel(name, definition, next)
+    },
+    searchIndex(indexName: string, config: SearchIndexConfig & StagedOrUnstagedIndexOptions) {
+      const next = withIndexEntry(indexState, 'searchIndexes', indexName, config, !!config.staged)
+      return createLazyModel(name, definition, next)
+    },
+    vectorIndex(indexName: string, config: VectorIndexConfig & StagedOrUnstagedIndexOptions) {
+      const next = withIndexEntry(indexState, 'vectorIndexes', indexName, config, !!config.staged)
+      return createLazyModel(name, definition, next)
+    }
+  }
+
+  attachMeta(model, {
+    type: 'model',
+    tableName: name,
+    get definitionSource() {
+      return definition.resolve().source
+    }
+  })
+  return model
+}
+
 // ============================================================================
 // Field Path Types
 // ============================================================================
@@ -776,6 +880,20 @@ export type SlimUnionModel<
  *   .index('byChannel', ['channel'], { staged: true })
  * ```
  */
+// Overload: schema built by a function → SlimUnionModel, built on first read
+export function defineZodModel<Name extends string, Schema extends $ZodType>(
+  name: Name,
+  schema: () => Schema
+  // biome-ignore lint/complexity/noBannedTypes: {} is intentional
+): SlimUnionModel<Name, Schema, {}, {}, {}>
+
+// Overload: shape built by a function → SlimObjectModel, built on first read
+export function defineZodModel<Name extends string, Fields extends $ZodShape>(
+  name: Name,
+  fields: () => Fields
+  // biome-ignore lint/complexity/noBannedTypes: {} is intentional
+): SlimObjectModel<Name, Fields, z.ZodObject<Fields>, {}, {}, {}> // zod-ok
+
 // Overload: raw shape with schemaHelpers: false → SlimObjectModel
 export function defineZodModel<Name extends string, Fields extends $ZodShape>(
   name: Name,
@@ -809,9 +927,13 @@ export function defineZodModel<Name extends string, Schema extends $ZodType>(
 // Implementation
 export function defineZodModel<Name extends string>(
   name: Name,
-  fieldsOrSchema: $ZodShape | $ZodType,
+  fieldsOrSchema: $ZodShape | $ZodType | (() => $ZodShape | $ZodType),
   options?: DefineZodModelOptions
 ): any {
+  if (typeof fieldsOrSchema === 'function') {
+    return createLazyModel(name, lazyDefinition(name, fieldsOrSchema))
+  }
+
   const slim = options?.schemaHelpers === false
 
   // Detect if input is a pre-built Zod schema (union, object, etc.) vs raw shape

@@ -51,6 +51,23 @@ describe('codegen with slim models', () => {
     expect(codecs[0].codec).toBe(testCodec)
   })
 
+  it('walkModelCodecs finds custom codecs in a model defined with a function', () => {
+    const testCodec = zx.codec(z.object({ value: z.string() }), z.object({ value: z.string() }), {
+      decode: (w: any) => w,
+      encode: (r: any) => r
+    })
+
+    const model = defineZodModel('items', () => ({ label: testCodec, createdAt: zx.date() }))
+    const meta = readMeta(model) as ZodvexModelMeta
+    expect(meta.schemas).toBeUndefined()
+    expect(meta.definitionSource).toBe('shape')
+
+    const codecs = walkModelCodecs('ItemModel', 'models/item.ts', meta.schemas, model as any)
+    expect(codecs.map(c => c.codec)).toContain(testCodec)
+    // The generated accessor `zx.base(ItemModel).shape.label` reaches the same instance
+    expect((zx.base(model) as any).shape.label).toBe(testCodec)
+  })
+
   it('walkModelCodecs finds codecs in full model normally', () => {
     const model = defineZodModel('tasks', {
       title: z.string(),

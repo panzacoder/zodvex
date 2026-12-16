@@ -248,6 +248,20 @@ export type ZodModel<
   ): ZodModel<Name, Fields, InsertSchema, Schemas, Indexes, SearchIndexes, VectorIndexes>
 }
 
+// Overload: schema built by a function → built on first read
+export function defineZodModel<Name extends string, Schema extends $ZodType>(
+  name: Name,
+  schema: () => Schema
+  // biome-ignore lint/complexity/noBannedTypes: {} is intentional
+): SlimUnionModel<Name, Schema, {}, {}, {}>
+
+// Overload: shape built by a function → built on first read
+export function defineZodModel<Name extends string, Fields extends $ZodShape>(
+  name: Name,
+  fields: () => Fields
+  // biome-ignore lint/complexity/noBannedTypes: {} is intentional
+): SlimObjectModel<Name, Fields, z.ZodObject<Fields>, {}, {}, {}>
+
 // Overload: raw shape with schemaHelpers: false → SlimObjectModel
 export function defineZodModel<Name extends string, Fields extends $ZodShape>(
   name: Name,
@@ -278,7 +292,7 @@ export function defineZodModel<Name extends string, Schema extends $ZodType>(
 
 export function defineZodModel<Name extends string>(
   name: Name,
-  fieldsOrSchema: $ZodShape | $ZodType,
+  fieldsOrSchema: $ZodShape | $ZodType | (() => $ZodShape | $ZodType),
   options?: DefineZodModelOptions
 ): any {
   if (fieldsOrSchema instanceof $ZodType) {
