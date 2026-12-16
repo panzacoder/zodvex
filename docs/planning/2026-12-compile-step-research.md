@@ -5,7 +5,10 @@
 
 ## Recommendation
 
-**Compiling Zod away is feasible now, and worth a staged prototype.** It is the only approach we
+**Compiling Zod away is feasible, but hold it until context reuse is settled.** A local trial of reuse
+on hotpot missed at most 1.5% of calls when errors were rare, which leaves a compiler almost nothing
+to save. If reuse turns out unsafe to depend on, or hosted Convex misses far more often, build the
+staged prototype below. Compiling is the only approach we
 found that lets people write plain eager Zod and gets a cold call close to plain Convex without
 relying on an experimental platform feature.
 
@@ -25,9 +28,14 @@ one will cost somewhat more. ([Results and steps](../../examples/stress-test/res
 **Context reuse could remove the reason to build it, depending on how often calls miss.**
 Convex's `experimental_reuseContext` makes the compiled and plain eager forms equal on warm calls
 (3.0 against 3.1 ms). On a miss they are far apart: about 10 ms compiled and 36 ms eager. A miss
-also costs about twice what the same call costs with reuse off. The feature is experimental,
-undocumented, and untested under real traffic. Run the hotpot trial in stage 0 before funding
-stage 2.
+also costs about twice what the same call costs with reuse off.
+
+**On hotpot, misses were rare.** On a local backend, turning reuse on took its calls from 14 to 1.5 ms
+one at a time, and from about 21 to 3 ms at eight at once
+([results](../../examples/stress-test/results/reuse-hotpot-local-2026-12-16/README.md)). Misses were
+0 to 1.5% with rare errors and 6 to 9% when 10% of calls threw. At 1.5%, compiling would save about
+0.4 ms per call on average. The feature is still experimental and undocumented, and hosted Convex may
+miss at a different rate.
 
 ## What changed since #63
 
@@ -197,7 +205,8 @@ Worth doing whatever happens to the compiler:
    Hotpot's `convex/` has 77 files using it.
 2. Remove the `describe` check from `zx.id`.
 3. Trial `experimental_reuseContext` on three busy hotpot modules, after checking their
-   module-level state. Include concurrent callers, errors and idle gaps.
+   module-level state. Include concurrent callers, errors and idle gaps. **Done on a local backend;
+   a hosted run remains.**
 
 **Gate:** measure the miss rate at realistic load. With reuse on, compiling saves about 26 ms per
 miss over eager models, so an average of 0.3 ms per call at 1% misses, 2.6 ms at 10% and 8 ms at 30%.
@@ -280,7 +289,8 @@ Risks to settle before recommending it:
   module-level state looks safe by reading: caches keyed by schema, plus a set of
   already-warned paths. App code needs its own audit.
 - **Hit rate.** Our calls were sequential. Eight modules in rotation stayed warm, but first
-  calls took about 50 ms. Concurrency, idle periods and errors are untested.
+  calls took about 50 ms. The local hotpot trial covered concurrency, errors and short idle gaps.
+  Hosted concurrency, and many busy modules at once, are untested.
 
 **What a miss costs** ([results](../../examples/stress-test/results/reuse-misses-2026-12-16/README.md)),
 no-op, p50 ms:
@@ -366,7 +376,7 @@ export const list = registeredFunctions.list;
 
 ## Limits of this research
 
-- Misses were forced by new modules and thrown errors. How often real traffic misses is unknown, and
+- Misses were forced by new modules and thrown errors. How often hosted traffic misses is unknown, and
   so is why a miss costs more with reuse on.
 - Sequential traffic, synthetic models, one deployment, unknown hosted backend revision.
 - The compiled variant's generated functions were checked against Zod for the fixture's field types

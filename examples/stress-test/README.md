@@ -9,7 +9,8 @@ Use the [import-floor probe](import-floor/run.ts) to measure what a no-op mutati
 pays per call for its import graph alone
 ([floor](results/import-floor-2026-12-16/README.md),
 [compiled ceiling and schema census](results/compile-ceiling-2026-12-16/README.md),
-[context-reuse misses and bulk reads](results/reuse-misses-2026-12-16/README.md)).
+[context-reuse misses and bulk reads](results/reuse-misses-2026-12-16/README.md),
+[reuse on a real app, locally](results/reuse-hotpot-local-2026-12-16/README.md)).
 
 The first two compare native Convex, convex-helpers/Zod 4, Zodvex, and Mini. Their separate
 measurements distinguish the memory cost of a schema graph from the cost of
