@@ -1,0 +1,57 @@
+{
+  "table": {
+    "returns": {
+      "total": 35,
+      "structural": 12,
+      "builtin": 13,
+      "closure": 10,
+      "unknown": 0,
+      "zodFree": 12,
+      "needsRuntime": 16,
+      "refused": 7
+    },
+    "args": {
+      "total": 44,
+      "structural": 9,
+      "builtin": 29,
+      "closure": 6,
+      "unknown": 0,
+      "zodFree": 16,
+      "needsRuntime": 28,
+      "refused": 0
+    },
+    "table doc": {
+      "total": 7,
+      "structural": 0,
+      "builtin": 4,
+      "closure": 3,
+      "unknown": 0,
+      "zodFree": 0,
+      "needsRuntime": 7,
+      "refused": 0
+    },
+    "table insert": {
+      "total": 7,
+      "structural": 0,
+      "builtin": 4,
+      "closure": 3,
+      "unknown": 0,
+      "zodFree": 1,
+      "needsRuntime": 6,
+      "refused": 0
+    }
+  },
+  "refusals": {
+    "z.compile does not support check type describe; this schema must use the runtime parser": 7
+  },
+  "functions": {
+    "total": 45,
+    "withoutUserClosures": 30
+  },
+  "distinctUserFunctions": 4,
+  "features": {
+    "builtin zx.id": 64,
+    "builtin zx.date": 37,
+    "closure codec": 22
+  }
+}

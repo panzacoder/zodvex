@@ -17,7 +17,10 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ConvexHttpClient } from 'convex/browser'
 import { makeFunctionReference } from 'convex/server'
+import * as z from 'zod'
+import { defineZodModel, zx } from 'zodvex/core'
 import { parseCompletion, summarize, type CapacityCompletion } from '../capacity/measurements.js'
+import { emit } from './emit.js'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const project = join(root, '_deploy')
@@ -37,6 +40,12 @@ const cliEnv = { ...process.env, CONVEX_DEPLOYMENT: `dev:${deployment}` }
 const calls = Number(options.get('calls') || 30)
 const rounds = Number(options.get('rounds') || 2)
 const modelCount = Number(options.get('models') || 32)
+// `touch` inserts, reads back and deletes one document in the same transaction.
+const touch = options.get('work') === 'touch'
+const asDate = (ms: number) => `new Date(${ms})`
+const work = (date: (ms: number) => string, db = 'ctx.db') => touch
+  ? `const id = await ${db}.insert('t0', { name: 'n', count: 1, active: true, createdAt: ${date(1)}, updatedAt: ${date(2)}, status: 'a', tags: ['x', 'y'], note: null, checkpoint: { at: ${date(3)}, label: 'l' }, ref: 'r' }); const row = await ${db}.get(id); if (${date === asDate ? 'row.createdAt.getTime()' : 'row.createdAt'} !== 1) throw new Error('mismatch'); await ${db}.delete(id); `
+  : ''
 
 // `named` is how most apps import Zod; it keeps the whole `z` namespace, locales included.
 const zodImport = (from: string) => options.get('zod-import') === 'named' ? `import { z } from '${from}'` : `import * as z from '${from}'`
@@ -46,14 +55,14 @@ import { v } from 'convex/values'
 ${top}
 export const ${name} = mutationGeneric({
   args: { marker: v.string() },
-  handler: async (_ctx, args) => { ${body}console.log(args.marker); return null },
+  handler: async (ctx: any, args) => { ${body}console.log(args.marker); return null },
 })
 `
 const zodvexNoop = (graph: string, zod = 'zod') => `${zodImport(zod)}
 import { zm } from '${graph}'
 export const run = zm({
   args: { marker: z.string() },
-  handler: async (_ctx: unknown, args: { marker: string }) => { console.log(args.marker); return null },
+  handler: async (ctx: any, args: { marker: string }) => { ${work(asDate)}console.log(args.marker); return null },
 })
 `
 const init = (entry: string, imports: string, tables: string) => `import * as server from './_generated/server'
@@ -63,21 +72,62 @@ export const { zm } = initZodvex(${tables} as never, server as never) as any
 `
 const fields = `
   name: z.string(), count: z.number(), active: z.boolean(), createdAt: zx.date(),
-  updatedAt: zx.date().optional(), status: z.enum(['a', 'b', 'c']), tags: z.array(z.string()),
-  note: z.string().nullable(), checkpoint: z.object({ at: zx.date(), label: z.string() }), ref: zx.id('t0'),
+  updatedAt: z.optional(zx.date()), status: z.enum(['a', 'b', 'c']), tags: z.array(z.string()),
+  note: z.nullable(z.string()), checkpoint: z.object({ at: zx.date(), label: z.string() }), ref: zx.id('t0'),
 `
-const models = (form: 'object' | 'slim' | 'function') => `${zodImport('zod')}
-import { defineZodModel, zx } from 'zodvex/core'
+const models = (form: 'object' | 'slim' | 'function', mini = false) => `${zodImport(mini ? 'zod/mini' : 'zod')}
+import { defineZodModel, zx } from 'zodvex/${mini ? 'mini' : 'core'}'
 ${Array.from({ length: modelCount }, (_, i) => form === 'function'
     ? `export const m${i} = defineZodModel('t${i}', () => ({${fields}}))`
     : `export const m${i} = defineZodModel('t${i}', {${fields}}${form === 'slim' ? ', { schemaHelpers: false }' : ''})`).join('\n')}
 `
 const tableMap = `{ ${Array.from({ length: modelCount }, (_, i) => `t${i}: m.m${i}`).join(', ')} }`
-const graph = (form: 'object' | 'slim' | 'function', define: 'defineZodSchema' | 'defineZodTables') => ({
-  'models.ts': models(form),
-  'functions.ts': init('zodvex/server', `import { ${define} } from 'zodvex/server'\nimport * as m from './models'`, `${define}(${tableMap})`),
-  'probe.ts': zodvexNoop('./functions'),
+const graph = (form: 'object' | 'slim' | 'function', define: 'defineZodSchema' | 'defineZodTables', mini = false) => ({
+  'models.ts': models(form, mini),
+  'functions.ts': init(mini ? 'zodvex/mini/server' : 'zodvex/server', `import { ${define} } from '${mini ? 'zodvex/mini/server' : 'zodvex/server'}'\nimport * as m from './models'`, `${define}(${tableMap})`),
+  'probe.ts': zodvexNoop('./functions', mini ? 'zod/mini' : 'zod'),
 })
+/**
+ * What a compiler could emit for the same models: generated decode/encode functions and a small
+ * codec-aware db. The original Zod models stay in the bundle behind a synchronous lazy `require`,
+ * evaluated only when generated code refuses a value, so errors still come from Zod.
+ */
+const compiled = () => {
+  const model = defineZodModel('t0', {
+    name: z.string(), count: z.number(), active: z.boolean(), createdAt: zx.date(),
+    updatedAt: z.optional(zx.date()), status: z.enum(['a', 'b', 'c']), tags: z.array(z.string()),
+    note: z.nullable(z.string()), checkpoint: z.object({ at: zx.date(), label: z.string() }), ref: zx.id('t0'),
+  })
+  const insert = z.object(model.fields)
+  const stored = z.object({ ...model.fields, _id: zx.id('t0'), _creationTime: z.number() })
+  const table = `{ decode: ${emit(stored as never, 'decode')}, encode: ${emit(insert as never, 'encode')} }`
+  return {
+    'deferred/models.ts': models('function'),
+    'compiled.ts': `const INVALID = Symbol.for('zod.compile.invalid')
+export const tables: Record<string, { decode: (input: any) => any; encode: (input: any) => any }> = {
+${Array.from({ length: modelCount }, (_, i) => `t${i}: ${table}`).join(',\n')}
+}
+const run = (table: string, side: 'decode' | 'encode', value: unknown) => {
+  const out = tables[table][side](value)
+  if (out !== INVALID) return out
+  const { zx } = require('zodvex/core')
+  const model = require('./deferred/models')['m' + table.slice(1)]
+  return (side === 'decode' ? zx.doc(model) : zx.base(model))[side](value)
+}
+export const wrap = (db: any) => ({
+  insert: (table: string, value: unknown) => db.insert(table, run(table, 'encode', value)),
+  delete: (id: string) => db.delete(id),
+  get: async (id: string) => {
+    const row = await db.get(id)
+    if (row === null) return null
+    for (const table of Object.keys(tables)) if (db.normalizeId(table, id)) return run(table, 'decode', row)
+    return row
+  },
+})
+`,
+    'probe.ts': noop('run', `import { wrap } from './compiled'`, `const db = wrap(ctx.db); ${options.get('work') === 'invalid' ? `try { await db.insert('t0', { name: 1 }); throw new Error('accepted') } catch (error: any) { if (error.name !== 'ZodError' && error.constructor?.name !== 'ZodError') throw error } ` : work(asDate, 'db')}`),
+  }
+}
 const schemaLine = `export const s = z.object({ a: z.string() })`
 const lazyZod = `import * as z from 'zod'\n${schemaLine}\n`
 
@@ -101,6 +151,10 @@ const variants: Record<string, Record<string, string>> = {
   models_object_tables: graph('object', 'defineZodTables'),
   models_slim_tables: graph('slim', 'defineZodTables'),
   models_function_tables: graph('function', 'defineZodTables'),
+  mini_object_schema: graph('object', 'defineZodSchema', true),
+  mini_function_tables: graph('function', 'defineZodTables', true),
+  compiled: compiled(),
+  reuse_compiled: reuse(compiled()),
   reuse_object_schema: reuse(graph('object', 'defineZodSchema')),
   reuse_function_tables: reuse(graph('function', 'defineZodTables')),
   // Eight modules called in rotation: each isolate saves one module's context.
@@ -117,7 +171,7 @@ const output = resolve(options.get('output') || join(root, 'results/local', `imp
 mkdirSync(output, { recursive: true })
 const version = (name: string) => JSON.parse(readFileSync(join(root, 'node_modules', name, 'package.json'), 'utf8')).version
 writeFileSync(join(output, 'manifest.json'), JSON.stringify({
-  run, deployment, calls, zodImport: options.get('zod-import') || 'namespace', rounds, modelCount, startedAt: new Date().toISOString(), platform: `${process.platform} ${process.arch}`,
+  run, deployment, calls, zodImport: options.get('zod-import') || 'namespace', rounds, modelCount, work: options.get('work') || 'noop', startedAt: new Date().toISOString(), platform: `${process.platform} ${process.arch}`,
   versions: Object.fromEntries(['convex', 'convex-helpers', 'zod', 'zodvex'].map(name => [name, version(name)])), variants,
 }, null, 2))
 
@@ -125,7 +179,7 @@ function push(files: Record<string, string>) {
   for (const name of readdirSync(convexDirectory)) {
     if (!['_generated', 'convex.config.ts'].includes(name)) rmSync(join(convexDirectory, name), { recursive: true, force: true })
   }
-  for (const [path, text] of Object.entries({ ...files, 'plain.ts': noop('run', '') })) {
+  for (const [path, text] of Object.entries({ ...files, 'plain.ts': noop('run', '', work(String)) })) {
     mkdirSync(dirname(join(convexDirectory, path)), { recursive: true })
     writeFileSync(join(convexDirectory, path), text)
   }
