@@ -11,11 +11,20 @@ import type {
   ZodMiniType,
   ZodMiniUnion
 } from 'zod/mini'
+import type {
+  FieldPaths,
+  ModelFieldPaths,
+  SearchIndexConfig,
+  StagedIndexOptions,
+  UnstagedIndexOptions,
+  VectorIndexConfig
+} from '../../internal/model'
 import {
   defineZodModel as _defineZodModel,
   type DefineZodModelOptions,
   type ZodModelBase
 } from '../../internal/model'
+
 import {
   type $strip,
   type $ZodShape,
@@ -24,47 +33,16 @@ import {
 } from '../../internal/zod-core'
 import type { ZxMiniId } from './zx'
 
-export type FieldPaths<T> = T extends any[]
-  ? never
-  : T extends Record<string, any>
-    ? T extends T
-      ? {
-          [K in keyof T & string]:
-            | K
-            | (NonNullable<T[K]> extends any[]
-                ? never
-                : NonNullable<T[K]> extends Record<string, any>
-                  ? `${K}.${FieldPaths<NonNullable<T[K]>>}`
-                  : never)
-        }[keyof T & string]
-      : never
-    : never
-
-export type ModelFieldPaths<InsertSchema extends $ZodType> =
-  | FieldPaths<zinput<InsertSchema>>
-  | '_creationTime'
-
-export type SearchIndexConfig = {
-  searchField: string
-  filterFields?: string[]
+// Re-exported (not redeclared) so consumers' declaration emit can name the
+// types that slim and function-form model types reference (TS2883).
+export type {
+  FieldPaths,
+  ModelFieldPaths,
+  SearchIndexConfig,
+  StagedIndexOptions,
+  UnstagedIndexOptions,
+  VectorIndexConfig
 }
-
-export type VectorIndexConfig = {
-  vectorField: string
-  dimensions: number
-  filterFields?: string[]
-}
-
-/**
- * `{ staged: true }` — the index is pushed to Convex's staged bucket, so the
- * deploy does not block on its backfill. Convex will not let a query use a
- * staged index, so the model's index records are left unchanged and the name
- * never reaches `withIndex`. Drop `staged` in a later deploy to enable it.
- */
-export type StagedIndexOptions = { staged: true }
-
-/** `{ staged?: false }` — the default: the index is queryable right away. */
-export type UnstagedIndexOptions = { staged?: false }
 
 export type ModelSchemas = {
   readonly doc: $ZodType

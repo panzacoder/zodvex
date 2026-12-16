@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "outDir": "./dist",
+    "paths": {
+      "convex/*": ["./../../packages/zodvex/node_modules/convex/*"],
+      "zod": ["./../../packages/zodvex/node_modules/zod"],
+      "zod/*": ["./../../packages/zodvex/node_modules/zod/*"]
+    }
+  },
+  "include": ["./index.ts"]
+}
