@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { createZodDbReader } from '../src/internal/db'
 import { defineZodModel } from '../src/internal/model'
-import { defineZodSchema } from '../src/internal/schema'
+import { defineZodSchema, defineZodTables } from '../src/internal/schema'
 import { zodvexMergedStream, zodvexStream } from '../src/internal/stream'
 import { zx } from '../src/internal/zx'
 
@@ -320,6 +320,74 @@ describe('zodvexMergedStream', () => {
     )
 
     expect(() => zodvexMergedStream(substreams, ['_creationTime'])).not.toThrow()
+  })
+})
+
+// ============================================================================
+// defineZodTables — streams without importing the deploy schema
+// ============================================================================
+
+describe('zodvexStream with defineZodTables', () => {
+  const LazyVisits = defineZodModel('visits', () => ({
+    tenantId: z.string(),
+    roomId: z.string(),
+    note: z.string(),
+    scheduledAt: zx.date()
+  }))
+    .index('tenantId_roomId', ['tenantId', 'roomId'])
+    .index('by_scheduledAt', ['scheduledAt'])
+    .index('staged_note', ['note'], { staged: true })
+
+  for (const [label, model] of [
+    ['object-form model', Visits],
+    ['function-form model', LazyVisits]
+  ] as const) {
+    it(`streams decoded docs by a user index (${label})`, async () => {
+      const tables = defineZodTables({ visits: model })
+      const reader = createZodDbReader(createIndexedMockDb({ visits: wireVisits }) as any, tables)
+      const docs = await zodvexStream(reader, tables)
+        .query('visits')
+        .withIndex('tenantId_roomId', q => q.eq('tenantId', 't1').eq('roomId', 'a'))
+        .order('asc')
+        .collect()
+
+      expect(docs.map(d => d.note)).toEqual(['a1', 'a2'])
+      expect(docs[0].scheduledAt).toBeInstanceOf(Date)
+    })
+  }
+
+  it('exposes the same queryable index metadata as the deploy schema', () => {
+    const tables = defineZodTables({ visits: LazyVisits })
+    const deploy = defineZodSchema({ visits: LazyVisits }) as any
+    const exported = (deploy.tables.visits.export().indexes as any[]).map(
+      ({ indexDescriptor, fields }) => ({ indexDescriptor, fields })
+    )
+    expect(tables.tables.visits.indexes).toEqual(exported)
+    // Staged indexes are not queryable, so streams must not see them
+    expect(tables.tables.visits.indexes.map(i => i.indexDescriptor)).not.toContain('staged_note')
+  })
+
+  it('builds no model schema to read index metadata', () => {
+    let calls = 0
+    const model = defineZodModel('visits', () => {
+      calls++
+      return { tenantId: z.string() }
+    }).index('byTenant', ['tenantId'])
+    const tables = defineZodTables({ visits: model })
+    expect(tables.tables.visits.indexes).toEqual([
+      { indexDescriptor: 'byTenant', fields: ['tenantId'] }
+    ])
+    expect(Object.keys(tables.tables)).toEqual(['visits'])
+    expect(calls).toBe(0)
+  })
+
+  it('merged streams order and reject codec merge keys through a tables map', () => {
+    const tables = defineZodTables({ visits: LazyVisits })
+    const reader = createZodDbReader(createIndexedMockDb({ visits: wireVisits }) as any, tables)
+    const substreams = ['a', 'b'].map(() =>
+      zodvexStream(reader, tables).query('visits').withIndex('by_scheduledAt').order('asc')
+    )
+    expect(() => zodvexMergedStream(substreams, ['scheduledAt'])).toThrow(/codec-backed/i)
   })
 })
 

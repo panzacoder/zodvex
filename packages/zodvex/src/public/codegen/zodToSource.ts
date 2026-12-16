@@ -23,6 +23,8 @@ import { isZxDateCodec } from '../../internal/zxDateBrand'
 export type CodecRef = {
   exportName: string
   sourceFile: string
+  /** Source emitted at use sites when it differs from `exportName` (e.g. a lazy accessor call). */
+  expression?: string
 }
 
 export type UndiscoverableCodec = {
@@ -94,7 +96,7 @@ export function zodToSource(schema: $ZodType, ctx?: ZodToSourceContext): string 
           ctx.neededCodecImports.set(ref.sourceFile, new Set())
         }
         ctx.neededCodecImports.get(ref.sourceFile)?.add(ref.exportName)
-        return ref.exportName
+        return ref.expression ?? ref.exportName
       }
     }
     // Unknown codec — fall back to wire schema with warning

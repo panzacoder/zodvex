@@ -35,6 +35,19 @@ const __lazy = (key, build) => {
 }
 `
 
+/**
+ * Memoizing accessor emitted above model codec vars. `extractCodec(...)` runs
+ * on the accessor's first call and the result is reused afterwards.
+ */
+const LAZY_CODEC_HELPER = `const __lazyCodec = build => {
+  let codec
+  return () => {
+    if (codec === undefined) codec = build()
+    return codec
+  }
+}
+`
+
 export type GeneratedFile = { js: string; dts: string }
 
 /**
@@ -452,7 +465,10 @@ export function generateApiFile(
       modelCodecVars.push({ varName, expression, modelExportName: mc.modelExportName })
       codecMap.set(mc.codec, {
         exportName: varName,
-        sourceFile: MODEL_CODEC_SENTINEL
+        sourceFile: MODEL_CODEC_SENTINEL,
+        // Model codec vars are lazy accessors (see LAZY_CODEC_HELPER), so
+        // use sites call them inside the registry getters.
+        expression: `${varName}()`
       })
     }
   }
@@ -690,8 +706,15 @@ export function generateApiFile(
   const importSection = imports.length > 0 ? `${imports.join('\n')}\n\n` : ''
 
   // Build codec helper var declarations
-  const allCodecVars = usedModelCodecVars.map(mc => `const ${mc.varName} = ${mc.expression}`)
-  const codecVarSection = allCodecVars.length > 0 ? `${allCodecVars.join('\n')}\n\n` : ''
+  // Model codec vars read `Model.schema...`, so building them at module
+  // evaluation would construct every referenced model's schemas whenever the
+  // registry is imported. Each is a memoized accessor instead, called from
+  // inside the registry getters that use it.
+  const allCodecVars = usedModelCodecVars.map(
+    mc => `const ${mc.varName} = __lazyCodec(() => ${mc.expression})`
+  )
+  const codecVarSection =
+    allCodecVars.length > 0 ? `${LAZY_CODEC_HELPER}\n${allCodecVars.join('\n')}\n\n` : ''
 
   const registryEntries = entries.length > 0 ? `${entries},\n` : ''
   const lazySection = entries.length > 0 ? `${LAZY_HELPER}\n` : ''
