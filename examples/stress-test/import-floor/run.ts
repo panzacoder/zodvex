@@ -42,10 +42,18 @@ const rounds = Number(options.get('rounds') || 2)
 const modelCount = Number(options.get('models') || 32)
 // `touch` inserts, reads back and deletes one document in the same transaction.
 const touch = options.get('work') === 'touch'
+// `read` takes `--rows` seeded documents from t0; warm reuse variants then show per-document cost.
+const rowCount = options.get('work') === 'read' ? Number(options.get('rows') || 100) : 0
 const asDate = (ms: number) => `new Date(${ms})`
+const stored = (date: (ms: number) => string) => `{ name: 'n', count: 1, active: true, createdAt: ${date(1)}, updatedAt: ${date(2)}, status: 'a', tags: ['x', 'y'], note: null, checkpoint: { at: ${date(3)}, label: 'l' }, ref: 'r' }`
+const created = (row: string, date: unknown) => `${row}.createdAt${date === asDate ? '.getTime()' : ''}`
 const work = (date: (ms: number) => string, db = 'ctx.db') => touch
-  ? `const id = await ${db}.insert('t0', { name: 'n', count: 1, active: true, createdAt: ${date(1)}, updatedAt: ${date(2)}, status: 'a', tags: ['x', 'y'], note: null, checkpoint: { at: ${date(3)}, label: 'l' }, ref: 'r' }); const row = await ${db}.get(id); if (${date === asDate ? 'row.createdAt.getTime()' : 'row.createdAt'} !== 1) throw new Error('mismatch'); await ${db}.delete(id); `
-  : ''
+  ? `const id = await ${db}.insert('t0', ${stored(date)}); const row = await ${db}.get(id); if (${created('row', date)} !== 1) throw new Error('mismatch'); await ${db}.delete(id); `
+  : rowCount
+    ? `const rows = await ${db}.query('t0').take(${rowCount}); if (rows.length !== ${rowCount} || ${created(`rows[${rowCount - 1}]`, date)} !== 1) throw new Error('mismatch'); `
+    : ''
+// A thrown error makes Convex discard a reusable context, so the next call must load again.
+const boom = `if (args.marker === 'boom') throw new Error('boom'); `
 
 // `named` is how most apps import Zod; it keeps the whole `z` namespace, locales included.
 const zodImport = (from: string) => options.get('zod-import') === 'named' ? `import { z } from '${from}'` : `import * as z from '${from}'`
@@ -55,14 +63,14 @@ import { v } from 'convex/values'
 ${top}
 export const ${name} = mutationGeneric({
   args: { marker: v.string() },
-  handler: async (ctx: any, args) => { ${body}console.log(args.marker); return null },
+  handler: async (ctx: any, args) => { ${boom}${body}console.log(args.marker); return null },
 })
 `
 const zodvexNoop = (graph: string, zod = 'zod') => `${zodImport(zod)}
 import { zm } from '${graph}'
 export const run = zm({
   args: { marker: z.string() },
-  handler: async (ctx: any, args: { marker: string }) => { ${work(asDate)}console.log(args.marker); return null },
+  handler: async (ctx: any, args: { marker: string }) => { ${boom}${work(asDate)}console.log(args.marker); return null },
 })
 `
 const init = (entry: string, imports: string, tables: string) => `import * as server from './_generated/server'
@@ -117,6 +125,7 @@ const run = (table: string, side: 'decode' | 'encode', value: unknown) => {
 export const wrap = (db: any) => ({
   insert: (table: string, value: unknown) => db.insert(table, run(table, 'encode', value)),
   delete: (id: string) => db.delete(id),
+  query: (table: string) => ({ take: async (n: number) => (await db.query(table).take(n)).map((row: unknown) => run(table, 'decode', row)) }),
   get: async (id: string) => {
     const row = await db.get(id)
     if (row === null) return null
@@ -131,11 +140,14 @@ export const wrap = (db: any) => ({
 const schemaLine = `export const s = z.object({ a: z.string() })`
 const lazyZod = `import * as z from 'zod'\n${schemaLine}\n`
 
+const copies = (files: Record<string, string>, modules: number) => ({
+  ...files, ...Object.fromEntries(Array.from({ length: modules - 1 }, (_, i) => [`probe${i + 1}.ts`, files['probe.ts']])),
+})
 // Undocumented, experimental Convex export: an isolate may keep this module's evaluated context.
 const reuse = (files: Record<string, string>, modules = 1) => {
   const { 'probe.ts': probe, ...rest } = files
   const source = `export const experimental_reuseContext = true\n${probe}`
-  return { ...rest, 'probe.ts': source, ...Object.fromEntries(Array.from({ length: modules - 1 }, (_, i) => [`probe${i + 1}.ts`, source])) }
+  return copies({ ...rest, 'probe.ts': source }, modules)
 }
 
 const variants: Record<string, Record<string, string>> = {
@@ -153,6 +165,8 @@ const variants: Record<string, Record<string, string>> = {
   models_function_tables: graph('function', 'defineZodTables'),
   mini_object_schema: graph('object', 'defineZodSchema', true),
   mini_function_tables: graph('function', 'defineZodTables', true),
+  plain_module: { 'probe.ts': noop('run', '', work(String)) },
+  reuse_plain: reuse({ 'probe.ts': noop('run', '', work(String)) }),
   compiled: compiled(),
   reuse_compiled: reuse(compiled()),
   reuse_object_schema: reuse(graph('object', 'defineZodSchema')),
@@ -171,23 +185,29 @@ const output = resolve(options.get('output') || join(root, 'results/local', `imp
 mkdirSync(output, { recursive: true })
 const version = (name: string) => JSON.parse(readFileSync(join(root, 'node_modules', name, 'package.json'), 'utf8')).version
 writeFileSync(join(output, 'manifest.json'), JSON.stringify({
-  run, deployment, calls, zodImport: options.get('zod-import') || 'namespace', rounds, modelCount, work: options.get('work') || 'noop', startedAt: new Date().toISOString(), platform: `${process.platform} ${process.arch}`,
+  run, deployment, calls, zodImport: options.get('zod-import') || 'namespace', rounds, modelCount, work: options.get('work') || 'noop', rowCount, mode: options.get('mode') || 'interleaved', startedAt: new Date().toISOString(), platform: `${process.platform} ${process.arch}`,
   versions: Object.fromEntries(['convex', 'convex-helpers', 'zod', 'zodvex'].map(name => [name, version(name)])), variants,
 }, null, 2))
 
+const seedFunctions = `
+export const count = mutationGeneric({ args: {}, handler: async (ctx: any) => (await ctx.db.query('t0').take(${rowCount + 1})).length })
+export const seed = mutationGeneric({ args: { n: v.number() }, handler: async (ctx: any, { n }) => { for (let i = 0; i < n; i++) await ctx.db.insert('t0', ${stored(String)}) } })
+export const clear = mutationGeneric({ args: {}, handler: async (ctx: any) => { const rows = await ctx.db.query('t0').take(1000); for (const row of rows) await ctx.db.delete(row._id); return rows.length } })
+`
 function push(files: Record<string, string>) {
   for (const name of readdirSync(convexDirectory)) {
     if (!['_generated', 'convex.config.ts'].includes(name)) rmSync(join(convexDirectory, name), { recursive: true, force: true })
   }
-  for (const [path, text] of Object.entries({ ...files, 'plain.ts': noop('run', '', work(String)) })) {
+  for (const [path, text] of Object.entries({ ...files, 'plain.ts': noop('run', '', work(String)) + (rowCount ? seedFunctions : '') })) {
     mkdirSync(dirname(join(convexDirectory, path)), { recursive: true })
     writeFileSync(join(convexDirectory, path), text)
   }
-  const result = spawnSync(cli, ['run', '--push', '--typecheck', 'disable', '--deployment-name', deployment!, 'plain:run', JSON.stringify({ marker: 'setup' })], { cwd: project, env: cliEnv, encoding: 'utf8', timeout: 180000 })
+  const result = spawnSync(cli, ['run', '--push', '--typecheck', 'disable', '--deployment-name', deployment!, rowCount ? 'plain:count' : 'plain:run', JSON.stringify(rowCount ? {} : { marker: 'setup' })], { cwd: project, env: cliEnv, encoding: 'utf8', timeout: 180000 })
   if (result.status !== 0) throw new Error(`Push failed: ${result.stderr}\n${result.stdout}`)
 }
 
-type Row = { variant: string; round: number; role: 'plain' | 'probe'; completion: CapacityCompletion }
+type Role = 'plain' | 'probe' | 'first' | 'after-error'
+type Row = { variant: string; round: number; role: Role; completion: CapacityCompletion }
 const completions = new Map<string, CapacityCompletion>()
 const logs = spawn(cli, ['logs', '--jsonl', '--history', '0', '--deployment-name', deployment], { cwd: project, env: cliEnv, stdio: ['ignore', 'pipe', 'inherit'] })
 let pending = ''
@@ -206,32 +226,78 @@ logs.stdout.on('data', data => {
 const client = new ConvexHttpClient(`https://${deployment}.convex.cloud`, { logger: false })
 const reference = (module: string) => makeFunctionReference<'mutation', { marker: string }, null>(`${module}:run`)
 const rows: Row[] = []
+const collect = async (variant: string, round: number, expected: { id: string; role: Role }[]) => {
+  const deadline = Date.now() + 15000
+  while (expected.some(({ id }) => !completions.has(id)) && Date.now() < deadline) await new Promise(done => setTimeout(done, 200))
+  for (const { id, role } of expected) {
+    const completion = completions.get(id)
+    if (!completion || completion.error || completion.executionMs === null) throw new Error(`Missing or failed completion for ${id}`)
+    rows.push({ variant, round, role, completion })
+  }
+}
+const marker = (id: string) => `ZODVEX_CAPACITY ${JSON.stringify({ run, sample: id, limit: 0 })}`
+const admin = (name: string) => makeFunctionReference<'mutation', Record<string, unknown>, number>(`plain:${name}`)
+
+/** Calls that cannot find a warm context: each module's first call, then each call after a thrown error. */
+async function misses() {
+  const modules = Number(options.get('modules') || 24)
+  for (let round = 0; round < rounds; round++) {
+    for (const variant of round % 2 ? [...names].reverse() : names) {
+      push(copies(variants[variant], modules))
+      const expected: { id: string; role: Role }[] = []
+      const call = async (module: string, role: Role, i: number) => {
+        const id = `${variant}/${round}/${role}/${i}`
+        await client.mutation(reference(module), { marker: marker(id) })
+        expected.push({ id, role })
+      }
+      for (let i = 0; i < modules; i++) await call(i ? `probe${i}` : 'probe', 'first', i)
+      for (let i = 0; i < calls; i++) {
+        const failed = await client.mutation(reference('probe'), { marker: 'boom' }).then(() => false, () => true)
+        if (!failed) throw new Error('The forced error did not fail')
+        await call('probe', 'after-error', i)
+      }
+      await collect(variant, round, expected)
+      const ms = (role: Role) => summarize(rows.filter(r => r.variant === variant && r.round === round && r.role === role).map(r => r.completion.executionMs!)).median!.toFixed(2)
+      console.log(`round ${round + 1} ${variant}: first ${ms('first')} ms, after error ${ms('after-error')} ms`)
+    }
+  }
+  console.log(`\n| Variant | Phase | p50 [Q1, Q3] | min | max | n |\n|---|---|---|---|---|---|`)
+  const table = names.flatMap(variant => (['first', 'after-error'] as const).map(role => ({ variant, role, ...summarize(rows.filter(r => r.variant === variant && r.role === role).map(r => r.completion.executionMs!)) })))
+  for (const t of table) console.log(`| ${t.variant} | ${t.role} | ${t.median!.toFixed(1)} [${t.q1!.toFixed(1)}, ${t.q3!.toFixed(1)}] | ${t.min!.toFixed(1)} | ${t.max!.toFixed(1)} | ${t.count} |`)
+  writeFileSync(join(output, 'summary.json'), JSON.stringify(table, null, 2))
+  writeFileSync(join(output, 'samples.json'), JSON.stringify(rows.map(({ completion, ...row }) => ({ ...row, executionMs: completion.executionMs })), null, 1))
+}
+if (options.get('mode') === 'misses') {
+  try { await misses() } finally { logs.kill('SIGTERM') }
+  process.exit(0)
+}
+let seeded = false
 try {
   for (let round = 0; round < rounds; round++) {
     // Reverse the push order on alternate rounds so drift does not favor one end.
     for (const variant of round % 2 ? [...names].reverse() : names) {
       push(variants[variant])
+      if (rowCount && !seeded) {
+        if (await client.mutation(admin('count'), {}) !== 0) throw new Error('t0 already holds documents; refusing to mix with or delete them')
+        seeded = true
+        for (let left = rowCount; left > 0; left -= 500) await client.mutation(admin('seed'), { n: Math.min(left, 500) })
+      }
       const probes = Object.keys(variants[variant]).filter(name => /^probe\d*\.ts$/.test(name)).map(name => name.slice(0, -3))
-      const expected: { id: string; role: 'plain' | 'probe' }[] = []
+      const expected: { id: string; role: Role }[] = []
       for (let call = -3; call < calls; call++) {
         for (const role of call % 2 ? ['plain', 'probe'] as const : ['probe', 'plain'] as const) {
           const id = `${variant}/${round}/${role}/${call}`
-          await client.mutation(reference(role === 'plain' ? 'plain' : probes[(call + 3) % probes.length]), { marker: `ZODVEX_CAPACITY ${JSON.stringify({ run, sample: id, limit: 0 })}` })
+          await client.mutation(reference(role === 'plain' ? 'plain' : probes[(call + 3) % probes.length]), { marker: marker(id) })
           if (call >= 0) expected.push({ id, role })
         }
       }
-      const deadline = Date.now() + 15000
-      while (expected.some(({ id }) => !completions.has(id)) && Date.now() < deadline) await new Promise(done => setTimeout(done, 200))
-      for (const { id, role } of expected) {
-        const completion = completions.get(id)
-        if (!completion || completion.error || completion.executionMs === null) throw new Error(`Missing or failed completion for ${id}`)
-        rows.push({ variant, round, role, completion })
-      }
+      await collect(variant, round, expected)
       const ms = (role: string) => summarize(rows.filter(r => r.variant === variant && r.round === round && r.role === role).map(r => r.completion.executionMs!)).median!.toFixed(2)
       console.log(`round ${round + 1} ${variant}: plain ${ms('plain')} ms, probe ${ms('probe')} ms`)
     }
   }
 } finally {
+  if (seeded) while (await client.mutation(admin('clear'), {}) > 0);
   logs.kill('SIGTERM')
 }
 const summary = names.map(variant => {

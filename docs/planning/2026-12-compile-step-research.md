@@ -22,10 +22,12 @@ All Zod rows include the import fix described under [stage 0](#stage-0-cheap-fix
 except the reuse no-op. The compiled row is hand-built, with a reduced `ctx.db` wrapper, so a real
 one will cost somewhat more. ([Results and steps](../../examples/stress-test/results/compile-ceiling-2026-12-16/README.md))
 
-**One finding could remove the reason to build it.** Convex's `experimental_reuseContext` makes
-the compiled and plain eager forms equal (3.0 against 3.1 ms). So it isn't true that only a
-compiler can remove the Zod floor. But that feature is experimental, undocumented, and untested
-under real traffic. Run the hotpot trial in stage 0 before funding stage 2.
+**Context reuse could remove the reason to build it, depending on how often calls miss.**
+Convex's `experimental_reuseContext` makes the compiled and plain eager forms equal on warm calls
+(3.0 against 3.1 ms). On a miss they are far apart: about 10 ms compiled and 36 ms eager. A miss
+also costs about twice what the same call costs with reuse off. The feature is experimental,
+undocumented, and untested under real traffic. Run the hotpot trial in stage 0 before funding
+stage 2.
 
 ## What changed since #63
 
@@ -197,8 +199,10 @@ Worth doing whatever happens to the compiler:
 3. Trial `experimental_reuseContext` on three busy hotpot modules, after checking their
    module-level state. Include concurrent callers, errors and idle gaps.
 
-**Gate:** if most calls at realistic load hit a warm context, and Convex says the feature is safe to
-depend on, stop here. A compiler would then improve only cold calls.
+**Gate:** measure the miss rate at realistic load. With reuse on, compiling saves about 26 ms per
+miss over eager models, so an average of 0.3 ms per call at 1% misses, 2.6 ms at 10% and 8 ms at 30%.
+If misses are rare, their slow tail is acceptable, and Convex says the feature is safe to depend on,
+stop here.
 
 ### Stage 1: one real function, by hand-driven tooling
 
@@ -278,6 +282,28 @@ Risks to settle before recommending it:
 - **Hit rate.** Our calls were sequential. Eight modules in rotation stayed warm, but first
   calls took about 50 ms. Concurrency, idle periods and errors are untested.
 
+**What a miss costs** ([results](../../examples/stress-test/results/reuse-misses-2026-12-16/README.md)),
+no-op, p50 ms:
+
+| | Reuse off | Reuse on, warm | Reuse on, miss |
+|---|---:|---:|---:|
+| Plain Convex | 3.4 | – | 8.2 |
+| Compiled | 4.1 | – | 9.7 |
+| Zod, function form | 7.5 | 2.6 | 23.1 |
+| Zod, plain eager form | 17.1 | 2.6 | 35.8 |
+
+Reuse therefore has a break-even point. For eager models it helps on average until roughly 45% of
+calls miss; for the function form, roughly 25%. The warm and function-form reuse-off figures come
+from earlier runs, so treat these as rough.
+
+**Reading many documents** on warm calls: Zod decoding adds about 6 µs per document and compiled
+about 2 µs. Compiling saves about 4 ms on 1,000 documents and almost nothing on 100.
+
+**Does this make the lazy forms unnecessary?** With compiling, yes, for functions that compile
+fully: nothing builds a schema unless a value is refused. With reuse alone, no: the function form
+still saves about 13 ms on each miss. Lazy forms also still help functions that fall back to Zod,
+and the client.
+
 Because it is a per-file export, `zodvex generate` can't add it to hand-written files. A lint
 rule or codemod could.
 
@@ -340,6 +366,8 @@ export const list = registeredFunctions.list;
 
 ## Limits of this research
 
+- Misses were forced by new modules and thrown errors. How often real traffic misses is unknown, and
+  so is why a miss costs more with reuse on.
 - Sequential traffic, synthetic models, one deployment, unknown hosted backend revision.
 - The compiled variant's generated functions were checked against Zod for the fixture's field types
   only. It leaves out rules, audit, the registry and index-value encoding.
