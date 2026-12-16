@@ -12,6 +12,7 @@
   },
   "include": [
     "capacity/**/*.ts",
+    "import-floor/**/*.ts",
     "consumer-dynamic-import/shape.ts",
     "consumer-dynamic-import/operation.ts"
   ],
