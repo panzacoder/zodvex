@@ -52,7 +52,7 @@ about another 12 ms by building every model.
 
 [`compile.test.ts`](../../no-zod/compile.test.ts) runs both versions against an in-memory database:
 same registered validators, same returned and stored values, and the same decision to accept or
-refuse for 110 altered documents.
+refuse for 99 altered documents.
 
 ## Limits
 
