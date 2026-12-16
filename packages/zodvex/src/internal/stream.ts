@@ -2,6 +2,7 @@ import type {
   DataModelFromSchemaDefinition,
   DocumentByInfo,
   GenericDatabaseReader,
+  GenericDataModel,
   GenericTableInfo,
   IndexNames,
   IndexRange,
@@ -12,7 +13,7 @@ import type {
 } from 'convex/server'
 import { mergedStream, type QueryStream, stream } from 'convex-helpers/server/stream'
 import type { ResolveDecodedDoc, ZodvexDatabaseReader, ZodvexIndexRangeBuilder } from './db'
-import type { ZodTableMap } from './schema'
+import type { ZodTableMap, ZodvexTableIndexInfo } from './schema'
 import {
   $ZodCodec,
   $ZodDefault,
@@ -89,10 +90,26 @@ export interface ZodvexStreamQueryInitializer<
   ): ZodvexStreamQuery<T>
 }
 
-/** A defineZodSchema() result — a Convex schema carrying the zod table map. */
-export type ZodvexStreamableSchema = SchemaDefinition<any, boolean> & {
-  __zodTableMap: ZodTableMap
-}
+/**
+ * A `defineZodSchema()` result (a Convex schema carrying the zod table map), or
+ * a `defineZodTables()` result (the table map plus index metadata, without
+ * importing the deploy schema).
+ */
+export type ZodvexStreamableSchema =
+  | (SchemaDefinition<any, boolean> & { __zodTableMap: ZodTableMap })
+  | {
+      __zodTableMap: ZodTableMap
+      tables: Record<string, { indexes: ZodvexTableIndexInfo[] }>
+      __dataModel: GenericDataModel
+    }
+
+/** The Convex data model a streamable schema describes. */
+export type StreamDataModel<Schema extends ZodvexStreamableSchema> =
+  Schema extends SchemaDefinition<any, boolean>
+    ? DataModelFromSchemaDefinition<Schema>
+    : Schema extends { __dataModel: infer DM extends GenericDataModel }
+      ? DM
+      : never
 
 /** Extracts the phantom decoded-doc map carried by defineZodSchema results. */
 type DecodedDocsOf<Schema> = Schema extends { __decodedDocs: infer DD extends Record<string, any> }
@@ -104,13 +121,11 @@ type DecodedDocsOf<Schema> = Schema extends { __decodedDocs: infer DD extends Re
  * `stream(db, schema)`, typed against decoded documents.
  */
 export interface ZodvexStreamDatabaseReader<Schema extends ZodvexStreamableSchema> {
-  query<TableName extends TableNamesInDataModel<DataModelFromSchemaDefinition<Schema>>>(
+  query<TableName extends TableNamesInDataModel<StreamDataModel<Schema>>>(
     tableName: TableName
   ): ZodvexStreamQueryInitializer<
-    NamedTableInfo<DataModelFromSchemaDefinition<Schema>, TableName>,
-    NonNullable<
-      ResolveDecodedDoc<DataModelFromSchemaDefinition<Schema>, DecodedDocsOf<Schema>, TableName>
-    >
+    NamedTableInfo<StreamDataModel<Schema>, TableName>,
+    NonNullable<ResolveDecodedDoc<StreamDataModel<Schema>, DecodedDocsOf<Schema>, TableName>>
   >
 }
 
@@ -135,15 +150,17 @@ export interface ZodvexStreamDatabaseReader<Schema extends ZodvexStreamableSchem
  * ```
  */
 export function zodvexStream<Schema extends ZodvexStreamableSchema>(
-  db: ZodvexDatabaseReader<DataModelFromSchemaDefinition<Schema>, any>,
+  db: ZodvexDatabaseReader<StreamDataModel<Schema>, any>,
   schema: Schema
 ): ZodvexStreamDatabaseReader<Schema> {
   // THE one audited cast (#78). The secure reader doesn't nominally implement
   // GenericDatabaseReader, but it is duck-type compatible with the surface
   // stream() uses: db.query(table).withIndex(index, range).order(order) plus
   // async iteration. That surface is pinned by __tests__/stream.test.ts.
-  const rawDb = db as unknown as GenericDatabaseReader<DataModelFromSchemaDefinition<Schema>>
-  return stream(rawDb, schema) as unknown as ZodvexStreamDatabaseReader<Schema>
+  const rawDb = db as unknown as GenericDatabaseReader<any>
+  // stream() reads only `schema.tables[name].indexes`, which both schema
+  // shapes provide.
+  return stream(rawDb, schema as any) as unknown as ZodvexStreamDatabaseReader<Schema>
 }
 
 /**

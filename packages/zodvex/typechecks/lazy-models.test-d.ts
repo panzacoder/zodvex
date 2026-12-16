@@ -1,9 +1,9 @@
-import type { DataModelFromSchemaDefinition } from 'convex/server'
+import type { DataModelFromSchemaDefinition, GenericDatabaseReader } from 'convex/server'
 import { z } from 'zod'
 import { z as zm } from 'zod/mini'
 import { defineZodModel, zx } from '../src'
 import { defineZodModel as defineMiniModel } from '../src/public/mini'
-import { defineZodSchema, defineZodTables } from '../src/server'
+import { createZodDbReader, defineZodSchema, defineZodTables, zodvexStream } from '../src/server'
 import type { Equal, Expect } from './test-helpers'
 
 // Shape given as a function: field paths, decoded docs and the Convex data model
@@ -70,4 +70,24 @@ import type { Equal, Expect } from './test-helpers'
   type _Id = Expect<Equal<Lazy['_id'], Full['_id']>>
   type _Due = Expect<Equal<Lazy['due'], Full['due']>>
   type _SlimCreation = Expect<Equal<Slim['_creationTime'], Full['_creationTime']>>
+}
+
+// zodvexStream over a defineZodTables map: index names and decoded rows are typed
+{
+  const people = defineZodModel('people', () => ({ name: z.string(), joined: zx.date() })).index(
+    'byName',
+    ['name']
+  )
+  const tables = defineZodTables({ people })
+  const reader = createZodDbReader(null as unknown as GenericDatabaseReader<any>, tables)
+  const s = zodvexStream(reader, tables)
+    .query('people')
+    .withIndex('byName', q => q.eq('name', 'Ada'))
+  type Row = Awaited<ReturnType<typeof s.first>>
+  type _Joined = Expect<Equal<NonNullable<Row>['joined'], Date>>
+
+  // @ts-expect-error — 'byAge' is not an index of people
+  zodvexStream(reader, tables).query('people').withIndex('byAge')
+  // @ts-expect-error — 'ghosts' is not a table
+  zodvexStream(reader, tables).query('ghosts')
 }

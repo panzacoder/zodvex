@@ -3,6 +3,7 @@ import {
   defineSchema,
   defineTable,
   type NamedTableInfo,
+  type SchemaDefinition,
   type TableDefinition,
   type TableNamesInDataModel
 } from 'convex/server'
@@ -328,11 +329,66 @@ export function defineZodSchema<T extends Record<string, ZodSchemaEntry>>(tables
  * built on its first read and memoized. With models whose fields are given as
  * a function, a call that touches one table builds one table's schemas.
  */
-export function defineZodTables<T extends Record<string, ZodSchemaEntry>>(tables: T) {
-  return { __zodTableMap: buildZodTableMap(tables) } as {
-    __zodTableMap: ZodTableMap
-    __decodedDocs: DecodedDocFor<T>
+export function defineZodTables<T extends Record<string, ZodSchemaEntry>>(
+  tables: T
+): ZodvexTables<T> {
+  return {
+    __zodTableMap: buildZodTableMap(tables),
+    tables: buildIndexMetadata(tables)
+  } as ZodvexTables<T>
+}
+
+/** One queryable index as convex-helpers' `stream()` reads it. */
+export type ZodvexTableIndexInfo = { indexDescriptor: string; fields: string[] }
+
+/** The result of `defineZodTables`. */
+export type ZodvexTables<T extends Record<string, ZodSchemaEntry>> = {
+  /** Per-table `{ doc, insert }` schemas, built on first read. */
+  __zodTableMap: ZodTableMap
+  /**
+   * Queryable index metadata per table, in the shape `zodvexStream` (and
+   * convex-helpers' `stream()`) reads from a schema. Built from model index
+   * declarations, without building any model schema. Staged indexes are left
+   * out because Convex cannot query them.
+   */
+  tables: Record<string, { indexes: ZodvexTableIndexInfo[] }>
+  /** Phantom: decoded document types, for `initZodvex`. Never set at runtime. */
+  __decodedDocs: DecodedDocFor<T>
+  /** Phantom: the Convex data model these tables define. Never set at runtime. */
+  __dataModel: DataModelFromSchemaDefinition<SchemaDefinition<ConvexTablesFrom<T>, true>>
+}
+
+/** Index metadata per table, each entry a memoizing getter. */
+function buildIndexMetadata(
+  tables: Record<string, ZodSchemaEntry>
+): Record<string, { indexes: ZodvexTableIndexInfo[] }> {
+  const metadata: Record<string, { indexes: ZodvexTableIndexInfo[] }> = {}
+  for (const [name, entry] of Object.entries(tables)) {
+    let built: { indexes: ZodvexTableIndexInfo[] } | undefined
+    Object.defineProperty(metadata, name, {
+      enumerable: true,
+      configurable: false,
+      get() {
+        if (built === undefined) built = { indexes: indexInfoFor(entry) }
+        return built
+      }
+    })
   }
+  return metadata
+}
+
+function indexInfoFor(entry: ZodSchemaEntry): ZodvexTableIndexInfo[] {
+  if (!isZodModelEntry(entry)) {
+    // Legacy zodTable entries carry a built Convex TableDefinition.
+    const exported = (entry.table as { export(): { indexes: ZodvexTableIndexInfo[] } }).export()
+    return exported.indexes.map(({ indexDescriptor, fields }) => ({ indexDescriptor, fields }))
+  }
+  // Model index lists end in `_creationTime`; Convex's own index export
+  // leaves it off (stream() appends it, then `_id`).
+  return Object.entries(entry.indexes).map(([indexDescriptor, fields]) => ({
+    indexDescriptor,
+    fields: fields.filter(field => field !== '_creationTime')
+  }))
 }
 
 /**

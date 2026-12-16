@@ -36,6 +36,10 @@ export const { zq, zm, za } = initZodvex(tables, server, {
 export default defineZodSchema({ users: UserModel, tasks: TaskModel })
 ```
 
+Pass the same object to `zodvexStream(ctx.db, tables)`: it carries each table's
+queryable index metadata, read from the model declarations without building any
+schema.
+
 Every table name is listed up front, so the db wrapper can resolve a bare id to
 its table. A table's `{ doc, insert }` schemas are built the first time the
 wrapper reads that table, then reused.
