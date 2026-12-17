@@ -31,6 +31,7 @@
         "esbuild": "0.27.0",
         "typescript": "^5.9.3",
         "vitest": "^4.1.0",
+        "zod-target": "npm:zod@4.6.7",
       },
     },
     "examples/task-manager": {
@@ -708,6 +709,8 @@
     "zod": ["zod@4.6.5", "", {}, "sha512-v5l/aFXZQeai4awLbOpSoHecE9UiMrnfx75tEXLjNonXVARxQ5mOeipTjROUchszUNCqnE+hqAMujRsRHsut2Q=="],
 
     "zod-to-mini": ["zod-to-mini@workspace:packages/zod-to-mini"],
+
+    "zod-target": ["zod@4.6.7", "", {}, "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="],
 
     "zodvex": ["zodvex@workspace:packages/zodvex"],
 

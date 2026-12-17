@@ -19,6 +19,7 @@
     "@types/node": "^22.0.0",
     "esbuild": "0.27.0",
     "typescript": "^5.9.3",
-    "vitest": "^4.1.0"
+    "vitest": "^4.1.0",
+    "zod-target": "npm:zod@4.6.7"
   }
 }

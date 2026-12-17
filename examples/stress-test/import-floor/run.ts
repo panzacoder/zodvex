@@ -21,6 +21,7 @@ import * as z from 'zod'
 import { defineZodModel, zx } from 'zodvex/core'
 import { parseCompletion, summarize, type CapacityCompletion } from '../capacity/measurements.js'
 import { compile, graph as bundleGraph } from '../no-zod/compile.js'
+import { prebundle } from '../no-zod/lite/alias.js'
 import { appSource } from '../no-zod/source.js'
 import { emit } from './emit.js'
 
@@ -177,13 +178,17 @@ const variants: Record<string, Record<string, string>> = {
   reuse_object_schema_8_modules: reuse(graph('object', 'defineZodSchema'), 8),
 }
 // One zodvex app and the same app compiled so that its graph never imports Zod (see ../no-zod).
+const zodvexBuild = readFileSync(join(root, 'node_modules/zodvex/dist/server/index.js'), 'utf8')
 const zodStyle = options.get('zod-import') === 'named' ? 'named' : 'namespace'
 for (const count of [1, 32]) {
   variants[`zm_${count}_object`] = appSource(count, 'object', zodStyle)
   variants[`zm_${count}_function_tables`] = appSource(count, 'function', zodStyle)
+  // The same app and zodvex, with Zod swapped for the stand-in runtime.
+  variants[`stand_in_${count}_object`] = await prebundle(appSource(count, 'object', zodStyle))
+  if (zodvexBuild.includes('defineZodTables')) variants[`stand_in_${count}_function_tables`] = await prebundle(appSource(count, 'function', zodStyle))
   variants[`no_zod_${count}`] = await compile(appSource(count, 'object', zodStyle))
 }
-if (!readFileSync(join(root, 'node_modules/zodvex/dist/server/index.js'), 'utf8').includes('defineZodTables')) {
+if (!zodvexBuild.includes('defineZodTables')) {
   for (const name of Object.keys(variants)) if (name.endsWith('_tables')) delete variants[name]
 }
 const only = options.get('only')?.split(',')
@@ -195,7 +200,7 @@ mkdirSync(output, { recursive: true })
 const version = (name: string) => JSON.parse(readFileSync(join(root, 'node_modules', name, 'package.json'), 'utf8')).version
 writeFileSync(join(output, 'manifest.json'), JSON.stringify({
   run, deployment, calls, zodImport: options.get('zod-import') || 'namespace', rounds, modelCount, work: options.get('work') || 'noop', rowCount, mode: options.get('mode') || 'interleaved', startedAt: new Date().toISOString(), platform: `${process.platform} ${process.arch}`,
-  graphs: Object.fromEntries(await Promise.all(names.filter(name => /^(zm|no_zod)_/.test(name)).map(async name => {
+  graphs: Object.fromEntries(await Promise.all(names.filter(name => /^(zm|no_zod|stand_in)_/.test(name)).map(async name => {
     const { bytes, zod, zodvex } = await bundleGraph(variants[name])
     return [name, { bytes, zodFiles: zod.length, zodvexFiles: zodvex.length }]
   }))),
@@ -306,7 +311,7 @@ try {
       for (let call = -3; call < calls; call++) {
         for (const role of call % 2 ? ['plain', 'probe'] as const : ['probe', 'plain'] as const) {
           const id = `${variant}/${round}/${role}/${call}`
-          await client.mutation(reference(role === 'plain' ? 'plain' : probes[(call + 3) % probes.length]), { marker: marker(id), ...(role === 'probe' && touch && /^(zm|no_zod)_/.test(variant) ? { doc: wireDoc } : {}) })
+          await client.mutation(reference(role === 'plain' ? 'plain' : probes[(call + 3) % probes.length]), { marker: marker(id), ...(role === 'probe' && touch && /^(zm|no_zod|stand_in)_/.test(variant) ? { doc: wireDoc } : {}) })
           if (call >= 0) expected.push({ id, role })
         }
       }

@@ -11,7 +11,8 @@ pays per call for its import graph alone
 [compiled ceiling and schema census](results/compile-ceiling-2026-12-16/README.md),
 [context-reuse misses and bulk reads](results/reuse-misses-2026-12-16/README.md),
 [reuse on a real app, locally](results/reuse-hotpot-local-2026-12-16/README.md),
-[a function compiled with no Zod](results/no-zod-prototype-2026-12-16/README.md)).
+[a function compiled with no Zod](results/no-zod-prototype-2026-12-16/README.md),
+[a whole app with Zod replaced](results/zod-stand-in-2026-12-16/README.md)).
 
 The first two compare native Convex, convex-helpers/Zod 4, Zodvex, and Mini. Their separate
 measurements distinguish the memory cost of a schema graph from the cost of

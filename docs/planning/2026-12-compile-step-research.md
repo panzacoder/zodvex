@@ -1,15 +1,38 @@
 # Compiling Zod out of the Convex runtime
 
 **Date:** 2026-12-16
-**Status:** Feasibility study and design sketch. No compiler exists yet.
+**Status:** Two working prototypes. Nothing is in zodvex yet.
 
 ## Recommendation
 
-**Keep going with the compiler, but only in the form where a function's graph never imports Zod.**
-A prototype of that form passed its gate on hosted Convex: one real zodvex model and function, compiled,
-ran a no-op in 1.6 ms of user time. A plain mutation took 1.4 ms and the same function through `zm`
-took 9.5 ms. With 32 models, compiled took 1.7 ms and `zm` took 10.2 (function form) or 22.9 (object
-form). ([Results](../../examples/stress-test/results/no-zod-prototype-2026-12-16/README.md))
+**Replace Zod on the backend with a small runtime that has the same API, instead of generating code for
+each function.** In a prototype, hotpot behaves the same with no Zod in its Convex bundle, and its
+calls drop from 12 to 15 ms to 6 to 9 ms on a local backend. Types and clients keep real Zod.
+([Results](../../examples/stress-test/results/zod-stand-in-2026-12-16/README.md))
+
+| Hosted Convex, no-op, p50 user ms | 1 model | 32 models, function form |
+|---|---:|---:|
+| Plain Convex | 1.4 | 1.6 |
+| Generated code | 1.6 | 1.7 (earlier run) |
+| **Same-API runtime** | **3.4** | **3.8** |
+| Zod | 9.3 to 9.6 | 9.7 |
+
+**The trade-off:**
+
+| | Same-API runtime | Generated code |
+|---|---|---|
+| Speed | About 2 ms over plain | Near plain |
+| Hotpot's field security, and `parse` in handlers | Works unchanged | Must be rewritten |
+| Closures, refinements, error details | Work unchanged | Each needs its own handling |
+| Build step | None | Output folder, dev mode, source maps |
+| What we maintain | A copy of Zod's behaviour, tested per Zod release | A compiler |
+
+Generated code met the 2 ms target and the runtime doesn't. Generation could still be added later for
+the busiest functions. The sections below describe that compiler and were written before the runtime
+existed.
+
+**Decision needed before this ships:** whether zodvex should own a reimplementation of Zod. Zod's patch
+releases change behaviour, so every upgrade would need the comparison tests re-run.
 
 **Treat context reuse as an optional extra, not the plan.** It makes warm calls fast, but it is
 undocumented and its hosted miss rate is unknown. Compiling helps every call, and the two combine.
@@ -198,7 +221,10 @@ We haven't tried this.
 | Client | Unchanged. Clients import models and `_zodvex/` from the source folder and keep Zod |
 | Deleted files | Remove only files the tool wrote, tracked by a manifest |
 
-## Staged plan
+## Staged plan for the compiler
+
+The same-API runtime would replace stages 1 to 3. It already passes stage 1's audit, parity and
+"no Zod" criteria, but not "within 1 ms of plain".
 
 ### Stage 0: cheap fixes and the reuse trial
 
