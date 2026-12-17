@@ -492,9 +492,52 @@ describe('around schemas', () => {
     expect(std(lite).validate('abc')).toEqual({ value: 'abc' })
   })
 
+  it('matches Zod on template literals, alone and as keys', () => {
+    const parts: ((z: Any) => Any[])[] = [
+      z => ['user-', z.string()],
+      z => [z.number(), 'px'],
+      z => [z.int(), '.', z.number().int(), z.null(), undefined, 5n, true],
+      z => [z.string().min(1).max(2), '-', z.string().length(3)],
+      z => [z.string().min(3).max(1)],
+      z => [z.enum(['a', 'b.c']), '/', z.literal(['x', 1, null]), z.boolean()],
+      z => [z.union([z.string().max(1), z.number().int()]), '!'],
+      z => [z.string().max(2).optional(), '|', z.number().int().nullable()],
+      z => [z.email(), z.string().regex(/^z+$/), z.bigint()],
+      z => [z.lazy(() => z.string().max(1)), z.templateLiteral(['(', z.number(), ')'])],
+      z => [z.object({})],
+      z => [z.date()],
+      () => [() => 1]
+    ]
+    const values = ['user-', 'user-1', '5px', '-1.5px', '1.2nullundefined5true', '1.5.2', 'a-abc',
+      'abc-abc', 'a/xtrue', 'b.c/1false', 'bxc/nulltrue', 'a!', '12!', '1.2!', 'ab|1', '|null', 'abc|1',
+      'a@b.cozz5', 'a(1)', 'ab(1)', '', 'user-\n', 1, null, undefined, {}] // prettier-ignore
+    for (const build of parts) {
+      let theirs: Any, error: unknown
+      try {
+        theirs = real.templateLiteral(build(real) as Any)
+      } catch (e) {
+        error = e
+      }
+      if (error) {
+        expect(() => lite.templateLiteral(build(lite))).toThrow((error as Error).message)
+        continue
+      }
+      const ours = lite.templateLiteral(build(lite))
+      expect(ours._zod.pattern.source).toBe(theirs._zod.pattern.source)
+      expect(Object.keys(ours._zod.def)).toEqual(Object.keys(theirs._zod.def))
+      compare(theirs, ours, values)
+      const keyed = (z: Any, key: Any) => [z.map(key, z.number()), z.record(key, z.number())]
+      const [m1, r1] = keyed(real, theirs)
+      const [m2, r2] = keyed(lite, ours)
+      const keys = values.filter(v => typeof v === 'string') as string[]
+      compare(m1, m2, keys.map(k => new Map([[k, 1]])))
+      compare(r1, r2, keys.map(k => ({ [k]: 1 })))
+    }
+    expect(lite.templateLiteral(['a'])).toBeInstanceOf(lite.ZodTemplateLiteral)
+  })
+
   it('refuses what it does not support', () => {
     expect(() => lite.toJSONSchema()).toThrow(/not supported/)
-    expect(() => lite.templateLiteral()).toThrow(/not supported/)
     expect(() => new lite.ZodFile()).toThrow(/not supported/)
   })
 })

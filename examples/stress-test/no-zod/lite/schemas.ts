@@ -2261,6 +2261,89 @@ const _instanceof = (Class: Any, params?: Any) =>
 export { _instanceof as instanceof }
 
 // ---------------------------------------------------------------------------
+// Template literals
+
+/** A leaf's pattern, narrowed by its own checks. */
+function leafPattern(schema: Any): string | undefined {
+  const def = schema._zod.def
+  let pattern = def.pattern
+  let isInt = !!def.format?.includes('int')
+  let minimum: number | undefined
+  let maximum: number | undefined
+  for (const { _zod } of def.checks ?? []) {
+    const d = _zod.def
+    if (d.pattern) pattern = d.pattern
+    isInt ||= !!d.format?.includes('int')
+    const lo = d.minimum ?? d.length
+    const hi = d.maximum ?? d.length
+    if (lo !== undefined && (minimum === undefined || lo > minimum)) minimum = lo
+    if (hi !== undefined && (maximum === undefined || hi < maximum)) maximum = hi
+  }
+  if (pattern) return pattern.source
+  if (minimum !== undefined && maximum !== undefined && minimum > maximum) return '(?!)'
+  if (minimum !== undefined || maximum !== undefined)
+    return `^[\\s\\S]{${minimum ?? 0},${maximum ?? ''}}$`
+  const own = schema._zod.pattern?.source
+  return isInt && schema instanceof ZodNumber ? '^-?\\d+$' : own
+}
+function partPattern(schema: Any): string | undefined {
+  const { def } = schema._zod
+  const own = schema._zod.pattern?.source
+  const inner = def.innerType ?? (def.type === 'lazy' ? def.getter() : undefined)
+  if (inner) {
+    const before = inner._zod.pattern?.source
+    const after = partPattern(inner)
+    return own && before && after && after !== before
+      ? own.replace(cleanRegex(before), () => cleanRegex(after))
+      : own
+  }
+  if (def.options) {
+    const sources = def.options.map(partPattern)
+    if (sources.every(Boolean)) return `^(${sources.map(cleanRegex).join('|')})$`
+  }
+  return leafPattern(schema)
+}
+export class ZodTemplateLiteral extends ZodType {
+  constructor(def: Any) {
+    super(def)
+    const source = def.parts.map((part: Any) => {
+      if (typeof part === 'object' && part !== null) {
+        const pattern = partPattern(part)
+        if (!pattern)
+          throw new Error(
+            `Invalid template literal part, no pattern found: ${part.constructor.name}`
+          )
+        return cleanRegex(pattern)
+      }
+      if (typeof part === 'function') throw new Error(`Invalid template literal part: ${part}`)
+      return escapeRegex(`${part}`)
+    })
+    Object.defineProperty(def, '_cachedPattern', {
+      value: new RegExp(`^${source.join('')}$`),
+      enumerable: false
+    })
+  }
+  override _pattern() {
+    return this._zod.def._cachedPattern
+  }
+  override _parse(p: Payload) {
+    if (typeof p.value !== 'string') return wrongType(p, this, 'string')
+    const { def, pattern } = this._zod
+    if (!pattern.test(p.value))
+      p.issues.push({
+        input: p.value,
+        inst: this,
+        code: 'invalid_format',
+        format: def.format ?? 'template_literal',
+        pattern: pattern.source
+      })
+    return p
+  }
+}
+export const templateLiteral = (parts: Any[], params?: Any): Any =>
+  new ZodTemplateLiteral({ type: 'template_literal', parts, ...normalizeParams(params) })
+
+// ---------------------------------------------------------------------------
 // Left out: these exist so `instanceof` works, and fail loudly when built.
 
 function unsupported(what: string): never {
@@ -2279,9 +2362,7 @@ const missing = (name: string): Any => {
   return Object.defineProperty(Class, 'name', { value: name })
 }
 export const ZodFile = missing('ZodFile')
-export const ZodTemplateLiteral = missing('ZodTemplateLiteral')
 export const ZodPromise = missing('ZodPromise')
 export const ZodFunction = missing('ZodFunction')
 export const file = () => unsupported('file')
-export const templateLiteral = () => unsupported('templateLiteral')
 export const promise = () => unsupported('promise')

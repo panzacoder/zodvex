@@ -35,13 +35,20 @@ We used clean copies of hotpot v4.36.1 (Zod 4.6.7, zodvex 0.8.0-beta.4). Nothing
 | Deliberate wire-type mistakes | Same six errors |
 | Unmodified client with real Zod, over HTTP to a local backend: 23 accepted calls, 20 refused | Identical results, error data and stored rows |
 | Client-to-backend scenario tests | 212 of 212 pass, as with Zod |
-| Unit tests | Same, except five timing tests (below) |
+| 4,722 unit tests | Every test passes on both (how, below) |
 | `zodvex generate` | Same output, apart from the import path |
 
-**The five timing tests** also fail some of the time with Zod. They compare timestamps taken within
-one millisecond, and a faster backend hits that window more often. With a 3 ms pause added to each,
-both versions passed 502 of 502 tests in 14 runs out of 14. Another 53 tests fail in our copy either
-way, from local setup: a stubbed private package and a test-runner limitation.
+**How the unit tests compare.** Run as they are, five tests fail some of the time on both versions, and
+more often on the faster one. The cause is `convex-test`: it rounds each transaction's clock up to the
+next millisecond, so two transactions in one millisecond put the second slightly in the future. With
+that rounding removed and hotpot's tests unmodified, both versions gave the same 4,681 passes and 41
+failures in three runs out of three. Those 41 pass on both versions once their causes are removed:
+
+| Failures | Cause |
+|---:|---|
+| 38 | A test-runner limit when all files share one process. They pass when their files run alone |
+| 2 | Our local substitute for a private package used the wrong claim names |
+| 1 | Relies on the rounding we removed. It passes with the original `convex-test` |
 
 Beyond hotpot:
 
@@ -87,9 +94,9 @@ No calls failed. These are laptop times, so compare them only within the table.
   re-run and the stand-in updated.
 - **Never mix the two on the backend.** A backend file or dependency that still imports `zod` brings
   it back into the bundle, and its schemas are a different class. A release needs a build check.
-- **Left out, with an error when used:** `zod/mini`, JSON Schema output, template literals, files,
-  promises and function schemas. Non-English messages and cyclic input aren't supported either.
-  Hotpot's backend uses none of these.
+- **Left out, with an error when used:** `zod/mini`, JSON Schema output, files, promises and
+  function schemas. Non-English messages and cyclic input aren't supported either.
+  A search of hotpot's backend found none of these.
 - Hotpot hasn't run on hosted Convex with the stand-in.
 
 ## Reproduce
