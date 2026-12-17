@@ -1,0 +1,106 @@
+[
+ {
+  "round": 1,
+  "runtime": "zod",
+  "functions": {
+   "background action": {
+    "calls": 17,
+    "p50Ms": 212.7
+   },
+   "background mutation": {
+    "calls": 17,
+    "p50Ms": 67.0
+   },
+   "background query": {
+    "calls": 17,
+    "p50Ms": 61.8
+   },
+   "indexed query": {
+    "calls": 30,
+    "p50Ms": 54.6
+   },
+   "paginated query": {
+    "calls": 30,
+    "p50Ms": 51.6
+   }
+  }
+ },
+ {
+  "round": 2,
+  "runtime": "stand-in",
+  "functions": {
+   "background action": {
+    "calls": 45,
+    "p50Ms": 141.4
+   },
+   "background mutation": {
+    "calls": 45,
+    "p50Ms": 40.2
+   },
+   "background query": {
+    "calls": 46,
+    "p50Ms": 34.3
+   },
+   "indexed query": {
+    "calls": 30,
+    "p50Ms": 31.7
+   },
+   "paginated query": {
+    "calls": 30,
+    "p50Ms": 30.3
+   }
+  }
+ },
+ {
+  "round": 3,
+  "runtime": "zod",
+  "functions": {
+   "background action": {
+    "calls": 43,
+    "p50Ms": 215.1
+   },
+   "background mutation": {
+    "calls": 43,
+    "p50Ms": 66.9
+   },
+   "background query": {
+    "calls": 43,
+    "p50Ms": 62.6
+   },
+   "indexed query": {
+    "calls": 30,
+    "p50Ms": 52.9
+   },
+   "paginated query": {
+    "calls": 30,
+    "p50Ms": 52.0
+   }
+  }
+ },
+ {
+  "round": 4,
+  "runtime": "stand-in",
+  "functions": {
+   "background action": {
+    "calls": 48,
+    "p50Ms": 140.6
+   },
+   "background mutation": {
+    "calls": 48,
+    "p50Ms": 40.2
+   },
+   "background query": {
+    "calls": 48,
+    "p50Ms": 35.1
+   },
+   "indexed query": {
+    "calls": 30,
+    "p50Ms": 30.6
+   },
+   "paginated query": {
+    "calls": 30,
+    "p50Ms": 29.4
+   }
+  }
+ }
+]

@@ -1,0 +1,55 @@
+{
+  "table": {
+    "returns": {
+      "total": 35,
+      "structural": 12,
+      "builtin": 13,
+      "closure": 10,
+      "unknown": 0,
+      "zodFree": 35,
+      "needsRuntime": 0,
+      "refused": 0
+    },
+    "args": {
+      "total": 44,
+      "structural": 9,
+      "builtin": 29,
+      "closure": 6,
+      "unknown": 0,
+      "zodFree": 44,
+      "needsRuntime": 0,
+      "refused": 0
+    },
+    "table doc": {
+      "total": 7,
+      "structural": 0,
+      "builtin": 4,
+      "closure": 3,
+      "unknown": 0,
+      "zodFree": 7,
+      "needsRuntime": 0,
+      "refused": 0
+    },
+    "table insert": {
+      "total": 7,
+      "structural": 0,
+      "builtin": 4,
+      "closure": 3,
+      "unknown": 0,
+      "zodFree": 7,
+      "needsRuntime": 0,
+      "refused": 0
+    }
+  },
+  "refusals": {},
+  "functions": {
+    "total": 45,
+    "withoutUserClosures": 30
+  },
+  "distinctUserFunctions": 4,
+  "features": {
+    "builtin zx.id": 64,
+    "builtin zx.date": 37,
+    "closure codec": 22
+  }
+}

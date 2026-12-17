@@ -1,0 +1,62 @@
+{
+  "table": {
+    "args": {
+      "total": 166,
+      "structural": 60,
+      "builtin": 86,
+      "closure": 20,
+      "unknown": 0,
+      "zodFree": 166,
+      "needsRuntime": 0,
+      "refused": 0
+    },
+    "returns": {
+      "total": 166,
+      "structural": 121,
+      "builtin": 28,
+      "closure": 17,
+      "unknown": 0,
+      "zodFree": 166,
+      "needsRuntime": 0,
+      "refused": 0
+    },
+    "table doc": {
+      "total": 21,
+      "structural": 0,
+      "builtin": 11,
+      "closure": 10,
+      "unknown": 0,
+      "zodFree": 21,
+      "needsRuntime": 0,
+      "refused": 0
+    },
+    "table insert": {
+      "total": 21,
+      "structural": 4,
+      "builtin": 7,
+      "closure": 10,
+      "unknown": 0,
+      "zodFree": 21,
+      "needsRuntime": 0,
+      "refused": 0
+    }
+  },
+  "refusals": {},
+  "functions": {
+    "total": 166,
+    "withoutUserClosures": 131
+  },
+  "distinctUserFunctions": 11,
+  "features": {
+    "builtin zx.id": 178,
+    "closure codec": 54,
+    "closure custom/instanceof": 54,
+    "builtin check:string_format": 19,
+    "builtin check:max_length": 18,
+    "builtin check:min_length": 6,
+    "builtin check:number_format": 6,
+    "builtin check:greater_than": 6,
+    "closure refine": 4,
+    "builtin catchall:never": 2
+  }
+}
