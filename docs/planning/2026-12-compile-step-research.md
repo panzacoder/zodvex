@@ -7,7 +7,8 @@
 
 **Replace Zod on the backend with a small runtime that has the same API, instead of generating code for
 each function.** In a prototype, hotpot behaves the same with no Zod in its Convex bundle, and its
-calls drop from 12 to 15 ms to 6 to 9 ms on a local backend. Types and clients keep real Zod.
+calls drop from 12 to 15 ms to 6 to 9 ms on a local backend. On hosted Convex, queries drop from
+about 53 to 30 ms, with identical results. Types and clients keep real Zod.
 ([Results](../../examples/stress-test/results/zod-stand-in-2026-12-16/README.md))
 
 | Hosted Convex, no-op, p50 user ms | 1 model | 32 models, function form |

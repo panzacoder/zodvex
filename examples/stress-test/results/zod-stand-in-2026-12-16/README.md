@@ -34,6 +34,7 @@ We used clean copies of hotpot v4.36.1 (Zod 4.6.7, zodvex 0.8.0-beta.4). Nothing
 | Emitted types for 195 backend files | Identical |
 | Deliberate wire-type mistakes | Same six errors |
 | Unmodified client with real Zod, over HTTP to a local backend: 23 accepted calls, 20 refused | Identical results, error data and stored rows |
+| The same 43 calls on hosted Convex, sent through `convex run`: 24 accepted, 19 refused | Identical results, errors and stored rows in all four rounds |
 | Client-to-backend scenario tests | 212 of 212 pass, as with Zod |
 | 4,722 unit tests | Every test passes on both (how, below) |
 | `zodvex generate` | Same output, apart from the import path |
@@ -76,6 +77,16 @@ alternating rounds. zodvex is the #175 build.
 **It misses the 2 ms target** that the generated prototype met. The stand-in still loads zodvex and
 builds schemas on each call, which costs about 2 ms more than a plain mutation.
 
+**Hotpot on hosted Convex**, p50 ms, two rounds each, alternating (2026-12-17, `hotpot-hosted.json`).
+Query and mutation times are `userExecutionTime`. Background rows are the app's own jobs:
+
+| | Zod | Stand-in |
+|---|---|---|
+| Indexed query | 52.9–54.6 | 30.6–31.7 |
+| Paginated query | 51.6–52.0 | 29.4–30.3 |
+| Background query | 61.8–62.6 | 34.3–35.1 |
+| Background mutation | 66.9–67.0 | 40.2 |
+
 **Hotpot on a local backend**, p50 `executionTime` in ms, three rounds:
 
 | | Zod | Stand-in |
@@ -97,7 +108,8 @@ No calls failed. These are laptop times, so compare them only within the table.
 - **Left out, with an error when used:** `zod/mini`, JSON Schema output, files, promises and
   function schemas. Non-English messages and cyclic input aren't supported either.
   A search of hotpot's backend found none of these.
-- Hotpot hasn't run on hosted Convex with the stand-in.
+- The hosted hotpot run used synthetic calls on a dev deployment, at most four at once. It isn't a
+  production load test.
 
 ## Reproduce
 
