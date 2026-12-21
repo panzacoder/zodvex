@@ -41,21 +41,22 @@ regression gate.
 Playing well with the wider Convex ecosystem — components, convex-helpers triggers, and other
 libraries that also want to wrap `ctx` or `ctx.db`.
 
-- **Non-zodvex function-ref passthrough** — *Next
-  ([#86](https://github.com/panzacoder/zodvex/pull/86), fixes
+- **Non-zodvex function-ref passthrough** — *Merged
+  ([#86](https://github.com/panzacoder/zodvex/pull/86), 2026-07-06; fixes
   [#85](https://github.com/panzacoder/zodvex/issues/85)).* `ctx.runQuery`/`runMutation`/
   scheduler treat refs without a resolvable function name (e.g. Convex component refs) as
   passthrough instead of throwing — unblocking `@convex-dev/aggregate` and every other
   component called from a zodvex-wrapped function.
-- **Composable db wrapping** — *Direction.* A supported way to layer other db wrappers (e.g.
-  `convex-helpers/server/triggers`) **under** zodvex's codec/rules layer instead of fighting
-  over the same proxy slot — a `ctx.raw` / wrap-an-underlying-db hook. This should be designed
-  together with the applied-free-function rules/audit change below; both push the same
-  "wrappers you apply" model.
-- **Model-bound triggers & cascades** — *Exploring.* The "absorb" end-state: zodvex's own
+- **Composable db wrapping** — *Merged ([#109](https://github.com/panzacoder/zodvex/pull/109),
+  2026-07-07, 0.7.8).* `initZodvex(..., { underlyingDb })` layers other db wrappers (e.g.
+  `convex-helpers/server/triggers`) **under** zodvex's codec/rules layer, and `db.unwrap()`
+  reaches the layer below. See [`guide/builders.md`](./guide/builders.md).
+- **Model-bound triggers & cascades** — *Exploring (0.8 candidate under
+  [#108](https://github.com/panzacoder/zodvex/issues/108)).* The "absorb" end-state: zodvex's own
   wrapper grows a trigger-registration hook so a model can declare reactive cascades right
   next to its access rules — one wrapper doing codec + rules + triggers. Deepens the
-  data-layer identity; contingent on the composability groundwork above.
+  data-layer identity; pursued only if the composed `underlyingDb` pattern proves out
+  downstream.
 
 ## Data-access layer
 
@@ -63,8 +64,8 @@ libraries that also want to wrap `ctx` or `ctx.db`.
   method chains to composable free functions — `audit(withRules(ctx.db, ctx, rules), { … })`
   — matching Convex's own `wrapDatabaseReader` shape and removing an internal circular
   dependency. Behavior and rule/audit shapes are unchanged; only the call form. See
-  [`guide/rules-and-audit.md`](./guide/rules-and-audit.md). Design together with the
-  composable-db-wrapping work under Ecosystem interop — same "wrappers you apply" model.
+  [`guide/rules-and-audit.md`](./guide/rules-and-audit.md). Follows the same "wrappers you
+  apply" model as the merged `underlyingDb` composition under Ecosystem interop.
 - **`_creationTime` as a `Date` codec** — *Direction ([#43](https://github.com/panzacoder/zodvex/pull/43)
   was closed 2026-07-06 in favor of a clean redo tracked in
   [#95](https://github.com/panzacoder/zodvex/issues/95), which carries the decision below).* A
@@ -129,6 +130,11 @@ framework — they reuse your existing models rather than adding a new authoring
   flips `schemaHelpers` to `false`; a future major removes the eager schema bundle. Prefer
   `zx.doc(Model)` over `Model.schema.doc` in consumer code so it works for slim and full
   models alike.
+- **Lazy model schemas** — *Next ([#174](https://github.com/panzacoder/zodvex/pull/174),
+  [#175](https://github.com/panzacoder/zodvex/pull/175)).* Build model codec vars and table-map
+  entries on first read, and accept `defineZodModel(name, () => shape)`, so a function call
+  no longer pays to construct every model in the import graph. Extends the first-read
+  derived schemas that shipped in 0.8.0-beta.4 ([#172](https://github.com/panzacoder/zodvex/pull/172)).
 - **Pagination shape unification** — *Direction.* Align `zx.paginationResult()` to Convex's
   real `PaginationResult` shape (a deliberate breaking change).
 
