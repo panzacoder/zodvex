@@ -17,7 +17,7 @@ const external = ['zod', 'zod/v4/core', 'convex', 'convex-helpers', 'bun', 'reac
 
 /**
  * esbuild plugin that rewrites `import ... from 'zod'` to `import ... from 'zod/mini'`
- * for the mini entrypoint build. Source code keeps `import { z } from 'zod'` unchanged —
+ * for the mini entrypoint build. Source code keeps `import * as z from 'zod'` unchanged —
  * the aliasing happens only in the built output.
  */
 const zodMiniAliasPlugin: Plugin = {

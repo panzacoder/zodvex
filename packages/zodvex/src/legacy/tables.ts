@@ -1,7 +1,7 @@
 import { defineTable } from 'convex/server'
 import type { GenericId } from 'convex/values'
 import { Table } from 'convex-helpers/server'
-import { z } from 'zod'
+import * as z from 'zod'
 import {
   type ConvexValidatorFromZodFieldsAuto,
   zodToConvex,

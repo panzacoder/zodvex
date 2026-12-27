@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod'
 import { getObjectShape } from './objectShape'
 
 type Mask = readonly string[] | Record<string, boolean | 1 | true>

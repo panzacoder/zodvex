@@ -147,7 +147,7 @@ describe('codegen mini: no method chains in output', () => {
       mini: true
     })
 
-    expect(js).toContain("from 'zod/mini'")
+    expect(js).toContain("import * as z from 'zod/mini'")
     // zodvex/mini only appears when codecs are present (extractCodec import)
     // The critical check: no bare 'zod', 'zodvex', or 'zodvex/core' imports
     expect(js).not.toMatch(/from 'zod'[^/]/)

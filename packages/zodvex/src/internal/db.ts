@@ -23,7 +23,7 @@ import type {
   TableNamesInDataModel
 } from 'convex/server'
 import type { GenericId, NumericValue } from 'convex/values'
-import { z } from 'zod'
+import * as z from 'zod'
 import { decodeDoc, encodeDoc, encodePartialDoc } from './codec'
 import type { ZodTableMap } from './schema'
 import { $ZodObject, $ZodType, $ZodUnion, encode } from './zod-core'

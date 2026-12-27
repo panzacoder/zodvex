@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod'
 import { getObjectShape, type ZodValidator, zodToConvex, zodToConvexFields } from '../mapping'
 import { attachMeta } from '../meta'
 import { assertNoNativeZodDate } from '../schema/dateGuards'

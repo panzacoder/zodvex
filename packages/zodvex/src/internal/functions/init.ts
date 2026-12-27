@@ -11,7 +11,7 @@ import type {
   QueryBuilder
 } from 'convex/server'
 import { NoOp } from 'convex-helpers/server/customFunctions'
-import type { z } from 'zod'
+import type * as z from 'zod'
 import { createCodecCallOverrides } from '../actionCtx'
 import { createZodvexCustomization, type ZodvexUnderlyingDb } from '../customization'
 import type { ZodvexDatabaseReader, ZodvexDatabaseWriter } from '../db'

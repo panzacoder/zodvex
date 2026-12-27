@@ -118,6 +118,30 @@
   "html": { "formatter": { "selfCloseVoidElements": "always" } },
   "overrides": [
     {
+      "includes": ["src/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "zod": {
+                    "importNames": ["z", "default"],
+                    "message": "Use `import * as z from 'zod'`. esbuild keeps every Zod locale for `import { z }`."
+                  },
+                  "zod/mini": {
+                    "importNames": ["z", "default"],
+                    "message": "Use `import * as z from 'zod/mini'`. esbuild keeps every Zod locale for `import { z }`."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["*.ts", "*.tsx", "*.mts", "*.cts"],
       "linter": {
         "rules": {

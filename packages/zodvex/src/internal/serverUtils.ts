@@ -3,7 +3,7 @@
  * Do NOT re-export from core/index.ts or any client-safe barrel.
  */
 import { ConvexError } from 'convex/values'
-import { z } from 'zod'
+import * as z from 'zod'
 import { $ZodError, $ZodType, encode, parse } from './zod-core'
 
 // Format ZodError issues into a compact, consistent structure

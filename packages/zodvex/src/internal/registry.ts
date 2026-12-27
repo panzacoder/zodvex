@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod'
 import { $ZodCodec, $ZodDate, $ZodType, globalRegistry } from './zod-core'
 import { isZxDateCodec } from './zxDateBrand'
 
@@ -48,7 +48,7 @@ export interface JSONSchemaOverrideContext {
  *
  * @example
  * ```ts
- * import { z } from 'zod'
+ * import * as z from 'zod'
  * import { zx, zodvexJSONSchemaOverride } from 'zodvex'
  *
  * const schema = z.object({

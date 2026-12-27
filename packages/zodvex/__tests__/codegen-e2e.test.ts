@@ -130,7 +130,7 @@ describe('codegen e2e', () => {
       result.modelCodecs
     )
 
-    expect(apiJs).toContain("import { z } from 'zod'")
+    expect(apiJs).toContain("import * as z from 'zod'")
   })
 
   it('client.js imports from zodvex/react, zodvex/client, zodvex, and ./api.js', () => {

@@ -10,7 +10,7 @@
  * - tables.ts (zodTable) — server-side table definitions
  */
 
-import { z } from 'zod'
+import * as z from 'zod'
 import { id, type ZxId } from './schema/id'
 import {
   $ZodArray,

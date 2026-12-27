@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { globSync } from 'tinyglobby'
-import { z } from 'zod'
+import * as z from 'zod'
 import { readMeta, type ZodvexFunctionMeta, type ZodvexModelMeta } from '../../internal/meta'
 import { createSchemaUpdateSchema } from '../../internal/modelSchemaBundle'
 import {
