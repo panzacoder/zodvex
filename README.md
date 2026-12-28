@@ -38,7 +38,7 @@ npm install zodvex zod convex convex-helpers
 
 **Peer dependencies:**
 
-- `zod` (^4.3.6)
+- `zod` (^4.5.0)
 - `convex` (^1.28.0)
 - `convex-helpers` (^0.1.104)
 - TypeScript 5.x recommended
@@ -62,7 +62,7 @@ export const EventModel = defineZodModel('events', {
 
 > `defineZodModel` is client-safe — you can import it in React.
 
-> Import Zod as `import * as z from 'zod'` in every file your functions load. Convex bundles with esbuild, which keeps all of Zod, including every locale, if even one of them uses `import { z } from 'zod'`. Use Zod 4.5.0 or later: on earlier versions this import also drops the English error messages, so every issue reads "Invalid input".
+> Import Zod as `import * as z from 'zod'` in every file your functions load. Convex bundles with esbuild, which keeps all of Zod, including every locale, if even one of them uses `import { z } from 'zod'`.
 
 ### Step 2. Wire it up
 
