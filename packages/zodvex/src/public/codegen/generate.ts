@@ -657,7 +657,7 @@ export function generateApiFile(
   // Build imports
   const imports: string[] = []
   const zodImport = options?.mini ? 'zod/mini' : 'zod'
-  if (needsZod) imports.push(`import { z } from '${zodImport}'`)
+  if (needsZod) imports.push(`import * as z from '${zodImport}'`)
 
   // Build single client-safe zodvex import (root full path or zodvex/mini)
   const zodvexImport = options?.mini ? 'zodvex/mini' : 'zodvex'

@@ -127,7 +127,7 @@ describe('generateApiFile', () => {
   it('generates correct imports with .js extensions', () => {
     const { js: output } = generateApiFile(sampleFunctions, sampleModels)
 
-    expect(output).toContain("import { z } from 'zod'")
+    expect(output).toContain("import * as z from 'zod'")
     expect(output).toContain("import { zx } from 'zodvex'")
     expect(output).toContain("import { UserModel } from '../models/user.js'")
     expect(output).not.toContain("from '../models/user'\"")

@@ -1,5 +1,5 @@
 import type { GenericId } from 'convex/values'
-import { z } from 'zod'
+import * as z from 'zod'
 import { registryHelpers } from '../ids'
 
 /**

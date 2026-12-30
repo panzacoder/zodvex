@@ -8,7 +8,7 @@
  * Exported from zodvex (no server imports).
  */
 
-import { z } from 'zod'
+import * as z from 'zod'
 import { attachMeta, type ZodvexModelDefinitionSource } from './meta'
 import {
   createObjectSchemaBundle,

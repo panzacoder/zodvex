@@ -672,6 +672,14 @@ describe('transformCode', () => {
     expect(zImports.length).toBe(1)
   })
 
+  it('does not inject a second `z` when the source uses a namespace import', () => {
+    const input = `import * as z from 'zod'\n\nexport const s = z.string().nullable()\n`
+    const result = transformCode(input)
+    expect(result.changed).toBe(true)
+    expect(result.code).toContain('z.nullable(z.string())')
+    expect(result.code.match(/^import /gm)).toHaveLength(1)
+  })
+
   it('#65: does not inject z when no transform fires (no z. references)', () => {
     // Code with no zod / no transformation should be left untouched.
     const input = `export const x = 42\nexport const y = 'hello'\n`

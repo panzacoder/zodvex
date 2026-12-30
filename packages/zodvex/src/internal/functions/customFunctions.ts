@@ -12,7 +12,7 @@ import {
 } from 'convex/server'
 import { type PropertyValidators, type Validator } from 'convex/values'
 import { type Customization, NoOp } from 'convex-helpers/server/customFunctions'
-import { z } from 'zod'
+import * as z from 'zod'
 import { type ZodValidator, zodToConvexFields } from '../mapping'
 import { assertNoNativeZodDate } from '../schema/dateGuards'
 import { pick } from '../shared/object'

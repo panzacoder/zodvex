@@ -606,10 +606,12 @@ function ensureZImport(file: SourceFile): void {
   const text = file.getFullText()
   if (!/\bz\./.test(text)) return
 
-  // Is `z` already imported via a named import?
+  // Is `z` already imported, as `{ z }` or `* as z`?
   const hasZImport = file
     .getImportDeclarations()
-    .some(imp => imp.getNamedImports().some(n => n.getName() === 'z'))
+    .some(imp =>
+      imp.getNamespaceImport()?.getText() === 'z' ||
+      imp.getNamedImports().some(n => n.getName() === 'z'))
   if (hasZImport) return
 
   // Cheap local-shadow check — only top-level `const z = ...` matters in

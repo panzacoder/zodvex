@@ -9,7 +9,7 @@
  *
  * @example
  * ```typescript
- * import { z } from 'zod'
+ * import * as z from 'zod'
  * import { zx } from 'zodvex'
  *
  * const userShape = {
@@ -20,7 +20,7 @@
  * ```
  */
 
-import { z } from 'zod'
+import * as z from 'zod'
 import { zodvexCodec } from './codec'
 import { attachCodecBrand } from './meta'
 import { createSchemaUpdateSchema } from './modelSchemaBundle'

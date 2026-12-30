@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod'
 import { $ZodNullable, $ZodOptional, $ZodType, type input as zinput } from '../zod-core'
 
 export function returnsAs<R extends $ZodType>() {

@@ -3,7 +3,7 @@
  */
 
 import type { GenericId } from 'convex/values'
-import { z } from 'zod'
+import * as z from 'zod'
 import type { $ZodType } from './zod-core'
 
 // Stored on the schema itself: each entrypoint bundles its own copy of this
